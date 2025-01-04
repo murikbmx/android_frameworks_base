@@ -23,4 +23,7 @@
     <dimen name="shade_ims_status_text_size">10sp</dimen>
     <dimen name="shade_ims_status_stroke_width">1dp</dimen>
     <dimen name="shade_ims_status_corner_radius">3dp</dimen>
+
+    <!-- Face unlock icon -->
+    <dimen name="face_unlock_icon_margin_top">6dp</dimen>
 </resources>
