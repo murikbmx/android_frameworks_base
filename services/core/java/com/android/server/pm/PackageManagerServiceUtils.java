@@ -1276,6 +1276,15 @@ public class PackageManagerServiceUtils {
 
     public static @Nullable File preparePackageParserCache(boolean forEngBuild,
             boolean isUserDebugBuild, String incrementalVersion) {
+        // The base directory for the package parser cache lives under /data/system/.
+        final File cacheBaseDir = Environment.getPackageCacheDirectory();
+        if (true) {
+            // The package cache doesn't store PackageExt (package id, e.g. GmsCore), so packages
+            // restored from it would lose GmsCompat and other per-package hooks after a reboot.
+            FileUtils.deleteContentsAndDir(cacheBaseDir);
+            return null;
+        }
+
         if (!FORCE_PACKAGE_PARSED_CACHE_ENABLED) {
             if (!DEFAULT_PACKAGE_PARSER_CACHE_ENABLED) {
                 return null;
@@ -1292,8 +1301,6 @@ public class PackageManagerServiceUtils {
             }
         }
 
-        // The base directory for the package parser cache lives under /data/system/.
-        final File cacheBaseDir = Environment.getPackageCacheDirectory();
         if (!FileUtils.createDir(cacheBaseDir)) {
             return null;
         }
