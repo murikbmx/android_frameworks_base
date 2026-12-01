@@ -21,6 +21,7 @@ import android.util.TypedValue
 import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewOutlineProvider
 import android.view.animation.DecelerateInterpolator
@@ -37,8 +38,9 @@ import com.android.systemui.res.R
 data class SidebarApp(val component: ComponentName, val label: CharSequence, val icon: Drawable)
 
 /**
- * Full-screen overlay holding the sidebar panel (and the app picker). Tapping outside the panel
- * or pressing back closes it.
+ * Overlay holding the sidebar panel. The window is only a narrow strip along the left edge, with
+ * no scrim, so opening and closing never changes anything over the rest of the screen; a touch
+ * outside it closes the panel. It is widened to full screen only while the app picker is open.
  */
 @SuppressLint("ViewConstructor")
 class SidebarPanelView(
@@ -55,6 +57,9 @@ class SidebarPanelView(
         fun loadAllApps(onLoaded: (List<SidebarApp>) -> Unit)
 
         fun onClosed()
+
+        /** The picker needs the whole screen; the panel alone only a strip at the edge. */
+        fun onFullscreenChanged(fullscreen: Boolean)
     }
 
     private val density = resources.displayMetrics.density
@@ -118,17 +123,16 @@ class SidebarPanelView(
         // Hidden until the apps are loaded and the panel is positioned, to avoid a flash of an
         // empty, unpositioned panel.
         alpha = 0f
-        setBackgroundColor(Color.argb(46, 0, 0, 0))
-        isFocusable = true
-        isFocusableInTouchMode = true
         setOnClickListener { close() }
         addView(panel, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT))
     }
 
-    override fun onAttachedToWindow() {
-        super.onAttachedToWindow()
-        requestFocus()
-        applyBlur(panel)
+    override fun onTouchEvent(event: MotionEvent): Boolean {
+        if (event.actionMasked == MotionEvent.ACTION_OUTSIDE) {
+            close()
+            return true
+        }
+        return super.onTouchEvent(event)
     }
 
     private fun solidBackground() =
@@ -137,17 +141,6 @@ class SidebarPanelView(
             setColor(Color.argb(205, 38, 44, 47))
         }
 
-    private fun applyBlur(view: View) {
-        val root = view.viewRootImpl ?: return
-        runCatching {
-            view.background =
-                root.createBackgroundBlurDrawable().apply {
-                    setColor(Color.argb(170, 38, 44, 47))
-                    setBlurRadius(dp(30))
-                    setCornerRadius(panelRadius)
-                }
-        }
-    }
 
     /** Shows the panel next to the handle whose centre is at [centerY]. */
     fun show(apps: List<SidebarApp>, centerY: Int) {
@@ -288,12 +281,12 @@ class SidebarPanelView(
             },
         )
         picker = card
+        callbacks.onFullscreenChanged(true)
         panel.animate().alpha(0f).setDuration(150).start()
         card.alpha = 0f
         card.scaleX = 0.94f
         card.scaleY = 0.94f
         card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(220).start()
-        applyBlur(card)
 
         callbacks.loadAllApps { all ->
             val present = apps.map { it.component }.toSet()
@@ -336,6 +329,7 @@ class SidebarPanelView(
         val card = picker ?: return
         picker = null
         removeView(card)
+        callbacks.onFullscreenChanged(false)
         panel.animate().alpha(1f).setDuration(150).start()
     }
 
@@ -350,8 +344,8 @@ class SidebarPanelView(
             .translationX(-(panel.width + dp(20)).toFloat())
             .setInterpolator(DecelerateInterpolator())
             .setDuration(200)
+            .withEndAction { callbacks.onClosed() }
             .start()
-        animate().alpha(0f).setDuration(200).withEndAction { callbacks.onClosed() }.start()
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
