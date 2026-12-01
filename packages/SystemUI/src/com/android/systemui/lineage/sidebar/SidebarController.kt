@@ -23,6 +23,7 @@ import android.os.Handler
 import android.os.UserHandle
 import android.provider.Settings
 import android.util.Log
+import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
@@ -77,6 +78,7 @@ constructor(
     private var handleView: SidebarHandleView? = null
     private var handleParams: LayoutParams? = null
     private var panelView: SidebarPanelView? = null
+    private var panelParams: LayoutParams? = null
     private var moveStartY = 0
 
     private val settingsObserver =
@@ -240,7 +242,7 @@ constructor(
         if (panelView != null) return
         val view =
             SidebarPanelView(
-                context,
+                ContextThemeWrapper(context, android.R.style.Theme_DeviceDefault),
                 object : SidebarPanelView.Callbacks {
                     override fun onLaunch(app: SidebarApp) = launchFreeform(app.component)
 
@@ -256,17 +258,32 @@ constructor(
                     }
 
                     override fun onClosed() = removePanel()
+
+                    override fun onFullscreenChanged(fullscreen: Boolean) {
+                        val v = panelView ?: return
+                        val p = panelParams ?: return
+                        p.width = if (fullscreen) LayoutParams.MATCH_PARENT else LayoutParams.WRAP_CONTENT
+                        runCatching { windowManager.updateViewLayout(v, p) }
+                    }
                 },
             )
         val params =
+            // Only a strip along the left edge, not focusable and without a scrim, so the rest of
+            // the screen is untouched while the panel opens and closes (a full-screen focusable
+            // window made the whole screen flash). Touches outside close the panel.
             LayoutParams(
-                    LayoutParams.MATCH_PARENT,
+                    LayoutParams.WRAP_CONTENT,
                     LayoutParams.MATCH_PARENT,
                     LayoutParams.TYPE_NAVIGATION_BAR_PANEL,
-                    LayoutParams.FLAG_LAYOUT_IN_SCREEN or LayoutParams.FLAG_HARDWARE_ACCELERATED,
+                    LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                        LayoutParams.FLAG_HARDWARE_ACCELERATED or
+                        LayoutParams.FLAG_NOT_FOCUSABLE or
+                        LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                        LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
                     PixelFormat.TRANSLUCENT,
                 )
                 .apply {
+                    gravity = Gravity.TOP or Gravity.START
                     title = "LineageSidebarPanel"
                     layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
                     setFitInsetsTypes(0)
@@ -277,6 +294,7 @@ constructor(
                 return
             }
         panelView = view
+        panelParams = params
         handleView?.dimmed = true
         val centerY = (handleParams?.y ?: handleTop()) + handleHeight / 2
         bgExecutor.execute {
@@ -294,6 +312,7 @@ constructor(
     private fun removePanel() {
         panelView?.let { runCatching { windowManager.removeViewImmediate(it) } }
         panelView = null
+        panelParams = null
         handleView?.dimmed = false
     }
 
