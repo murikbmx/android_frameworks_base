@@ -1555,12 +1555,10 @@ final class UiModeManagerService extends SystemService {
     @GuardedBy("mLock")
     @ForceInvertType
     private int getForceInvertStateLocked(int userId) {
-        int resolvedUserId = com.android.server.accessibility.Flags.fixEdtMultiuserManagement()
-                ? resolveUserId(userId) : userId;
-        if (mForceInvertStates.indexOfKey(resolvedUserId) < 0 && mSystemReady) {
+        if (mForceInvertStates.indexOfKey(userId) < 0 && mSystemReady) {
             updateForceInvertStateLocked(userId);
         }
-        return mForceInvertStates.get(resolvedUserId, FORCE_INVERT_TYPE_OFF);
+        return mForceInvertStates.get(userId, FORCE_INVERT_TYPE_OFF);
     }
 
     /**
@@ -1569,11 +1567,11 @@ final class UiModeManagerService extends SystemService {
      */
     @GuardedBy("mLock")
     private boolean updateForceInvertStateLocked(int userId) {
-        int resolvedUserId = com.android.server.accessibility.Flags.fixEdtMultiuserManagement()
-                ? resolveUserId(userId) : userId;
-        int forceInvertState = getForceInvertStateInternal(resolvedUserId);
-        if (mForceInvertStates.get(resolvedUserId, Integer.MIN_VALUE) != forceInvertState) {
-            mForceInvertStates.put(resolvedUserId, forceInvertState);
+        // Cache per requesting user so every profile gets its own change callback; the
+        // setting itself is resolved to the profile parent in isForceInvert().
+        int forceInvertState = getForceInvertStateInternal(userId);
+        if (mForceInvertStates.get(userId, Integer.MIN_VALUE) != forceInvertState) {
+            mForceInvertStates.put(userId, forceInvertState);
             return true;
         }
         return false;
@@ -1583,11 +1581,11 @@ final class UiModeManagerService extends SystemService {
         UserManager userManager = getContext().getSystemService(UserManager.class);
         final long identity = Binder.clearCallingIdentity();
         try {
-            if (userManager != null && userManager.isManagedProfile(userId)) {
-                UserInfo parent = userManager.getProfileParent(userId);
-                if (parent != null) {
-                    userId = parent.id;
-                }
+            // Any profile (managed, private space, clone) follows its parent's toggle:
+            // Settings only writes the global force invert switch for the parent user.
+            UserInfo parent = userManager != null ? userManager.getProfileParent(userId) : null;
+            if (parent != null) {
+                userId = parent.id;
             }
         } finally {
             Binder.restoreCallingIdentity(identity);
@@ -1630,7 +1628,7 @@ final class UiModeManagerService extends SystemService {
         return Settings.Secure.getIntForUser(
                 getContext().getContentResolver(),
                 Settings.Secure.ACCESSIBILITY_FORCE_INVERT_COLOR_ENABLED,
-                /* def= */ 0, userId) == 1;
+                /* def= */ 0, resolveUserId(userId)) == 1;
     }
 
     @GuardedBy("mLock")
