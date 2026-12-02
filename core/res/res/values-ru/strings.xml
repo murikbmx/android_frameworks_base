@@ -2720,4 +2720,6 @@
     <string name="do_not_disturb_sync_notification_channel_name" msgid="8652220979613037381">"Синхронизировать режим \"Не беспокоить\""</string>
     <string name="do_not_disturb_sync_notification_title" msgid="6732475150089465528">"Не беспокоить"</string>
     <string name="do_not_disturb_sync_notification_content" msgid="2755604717509797896">"Синхронизировано с устройством поблизости."</string>
+    <string name="signature_patch_title">Патчи подписи</string>
+    <string name="signature_patch_timeout_notice">Патчи подписи отключены автоматически</string>
 </resources>
