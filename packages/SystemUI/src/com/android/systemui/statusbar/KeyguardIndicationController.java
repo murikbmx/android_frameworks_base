@@ -121,6 +121,7 @@ import com.android.systemui.plugins.statusbar.StatusBarStateController;
 import com.android.systemui.res.R;
 import com.android.systemui.securelockdevice.domain.interactor.SecureLockDeviceInteractor;
 import com.android.systemui.settings.UserTracker;
+import com.android.systemui.statusbar.phone.FaceUnlockController;
 import com.android.systemui.statusbar.phone.FaceUnlockImageView;
 import com.android.systemui.statusbar.phone.KeyguardBypassController;
 import com.android.systemui.statusbar.phone.KeyguardIndicationTextView;
@@ -1147,7 +1148,9 @@ public class KeyguardIndicationController {
             return;
         }
 
-        if (TextUtils.equals(biometricMessage, mContext.getString(R.string.keyguard_face_successful_unlock))) {
+        if (!FaceUnlockController.isSupported()) {
+            // Software face unlock icon is not used
+        } else if (TextUtils.equals(biometricMessage, mContext.getString(R.string.keyguard_face_successful_unlock))) {
             updateFaceIconViewState(FaceUnlockImageView.State.SUCCESS);
         } else if (TextUtils.equals(biometricMessage, mContext.getString(R.string.keyguard_face_failed))) {
             updateFaceIconViewState(FaceUnlockImageView.State.NOT_VERIFIED);
@@ -1787,6 +1790,12 @@ public class KeyguardIndicationController {
         @Override
         public void onBiometricRunningStateChanged(boolean running,
                 BiometricSourceType biometricSourceType) {
+            if (!FaceUnlockController.isSupported()) {
+                if (!running && biometricSourceType == FACE) {
+                    showTrustAgentErrorMessage(mTrustAgentErrorMessage);
+                }
+                return;
+            }
             if (biometricSourceType == BiometricSourceType.FACE) {
                 mFaceDetectionRunning = running;
                 if (running) {
@@ -1975,7 +1984,9 @@ public class KeyguardIndicationController {
 
                     if (mDozing) {
                         hideBiometricMessage();
-                        hideFaceUnlockRecognizingMessage();
+                        if (FaceUnlockController.isSupported()) {
+                            hideFaceUnlockRecognizingMessage();
+                        }
                     }
                     updateDeviceEntryIndication(false);
                 }

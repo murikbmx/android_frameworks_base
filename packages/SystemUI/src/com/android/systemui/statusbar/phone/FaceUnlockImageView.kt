@@ -101,6 +101,7 @@ class FaceUnlockImageView @JvmOverloads constructor(
     }
 
     fun setState(state: State) {
+        if (!FaceUnlockController.isSupported) return
         if (currentState != state) {
             currentState = state
             updateFaceIconState()

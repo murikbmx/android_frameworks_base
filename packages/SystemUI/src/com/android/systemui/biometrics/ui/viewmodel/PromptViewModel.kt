@@ -56,6 +56,7 @@ import com.android.systemui.display.domain.interactor.DisplayStateInteractor
 import com.android.systemui.display.shared.model.DisplayRotation
 import com.android.systemui.keyguard.shared.model.AcquiredFingerprintAuthenticationStatus
 import com.android.systemui.res.R
+import com.android.systemui.statusbar.phone.FaceUnlockController
 import com.android.systemui.shade.domain.interactor.ShadeInteractor
 import com.android.systemui.util.kotlin.combine
 import com.google.android.msdl.data.model.MSDLToken
@@ -296,7 +297,14 @@ constructor(
      * If the API caller or the user's personal preferences require explicit confirmation after
      * successful authentication. Confirmation always required when in explicit flow.
      */
-    val isConfirmationRequired: Flow<Boolean> = promptSelectorInteractor.isConfirmationRequired
+    val isConfirmationRequired: Flow<Boolean> =
+        if (FaceUnlockController.isSupported) {
+            promptSelectorInteractor.isConfirmationRequired
+        } else {
+            combine(_isOverlayTouched, size) { isOverlayTouched, size ->
+                !isOverlayTouched && size.isNotSmall
+            }
+        }
 
     /**
      * When fingerprint and face modalities are enrolled, indicates whether only face auth has

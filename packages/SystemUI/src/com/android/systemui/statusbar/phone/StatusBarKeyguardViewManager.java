@@ -374,7 +374,8 @@ public class StatusBarKeyguardViewManager implements RemoteInputController.Callb
         @Override
         public void onBiometricRunningStateChanged(boolean running,
                 BiometricSourceType biometricSourceType) {
-            if (biometricSourceType == BiometricSourceType.FACE &&
+            if (FaceUnlockController.isSupported()
+                    && biometricSourceType == BiometricSourceType.FACE &&
                     mKeyguardUpdateManager.isUnlockWithFacePossible()){
                 mFaceRecognitionRunning = running;
                 if (!mFaceRecognitionRunning) {
@@ -397,7 +398,8 @@ public class StatusBarKeyguardViewManager implements RemoteInputController.Callb
         @Override
         public void onBiometricAcquired(BiometricSourceType biometricSourceType,
                 int acquireInfo) {
-            if (biometricSourceType == BiometricSourceType.FACE) {
+            if (FaceUnlockController.isSupported()
+                    && biometricSourceType == BiometricSourceType.FACE) {
                 mFaceRecognitionRunning = true;
                 mFaceRecognizingHandler.postDelayed(() -> showFaceRecognizingMessage(), 100);
                 FaceUnlockProxy.INSTANCE().setBouncerState(FaceUnlockImageView.State.SCANNING);
@@ -1748,7 +1750,7 @@ public class StatusBarKeyguardViewManager implements RemoteInputController.Callb
     }
 
     private void showFaceRecognizingMessage(){
-        if (mFaceRecognitionRunning &&
+        if (FaceUnlockController.isSupported() && mFaceRecognitionRunning &&
                 mKeyguardUpdateManager.isUnlockWithFacePossible()) {
             setKeyguardMessage(mContext.getString(R.string.face_unlock_recognizing), null, BiometricSourceType.FACE);
         }

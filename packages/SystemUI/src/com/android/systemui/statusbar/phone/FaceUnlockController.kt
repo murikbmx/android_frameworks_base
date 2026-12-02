@@ -1,5 +1,7 @@
 package com.android.systemui.statusbar.phone
 
+import android.os.SystemProperties
+
 class FaceUnlockController private constructor() {
 
     private var faceUnlockImageView: FaceUnlockImageView? = null
@@ -9,12 +11,19 @@ class FaceUnlockController private constructor() {
     }
 
     fun setBouncerState(state: FaceUnlockImageView.State) {
+        if (!isSupported) return
         faceUnlockImageView?.postDelayed({
             faceUnlockImageView?.setState(state)
         }, 100)
     }
     
     companion object {
+        /** True only on devices that use the software (Sense) face unlock provider. */
+        @JvmStatic
+        val isSupported: Boolean by lazy {
+            SystemProperties.getBoolean("ro.face.sense_service", false)
+        }
+
         @Volatile
         private var instance: FaceUnlockController? = null
 

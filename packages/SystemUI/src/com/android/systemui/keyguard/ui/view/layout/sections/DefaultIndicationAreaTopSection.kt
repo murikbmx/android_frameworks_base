@@ -24,6 +24,7 @@ import androidx.constraintlayout.widget.ConstraintSet
 import com.android.systemui.keyguard.shared.model.KeyguardSection
 import com.android.systemui.keyguard.ui.view.KeyguardIndicationAreaTop
 import com.android.systemui.res.R
+import com.android.systemui.statusbar.phone.FaceUnlockController
 import javax.inject.Inject
 
 class DefaultIndicationAreaTopSection
@@ -34,6 +35,7 @@ constructor(
     private val indicationAreaViewId = R.id.keyguard_indication_area_top
 
     override fun addViews(constraintLayout: ConstraintLayout) {
+        if (!FaceUnlockController.isSupported) return
         val view = KeyguardIndicationAreaTop(context, null)
         constraintLayout.addView(view)
     }
@@ -42,6 +44,7 @@ constructor(
     }
 
     override fun applyConstraints(constraintSet: ConstraintSet) {
+        if (!FaceUnlockController.isSupported) return
         constraintSet.apply {
             constrainWidth(indicationAreaViewId, ViewGroup.LayoutParams.WRAP_CONTENT)
             constrainHeight(indicationAreaViewId, ViewGroup.LayoutParams.WRAP_CONTENT)
