@@ -1046,8 +1046,10 @@ final class ScanPackageUtils {
                     != SigningDetails.SignatureSchemeVersion.UNKNOWN) {
                 // Optimization: reuse the existing cached signing data
                 // if the package appears to be unchanged.
-                parsedPackage.setSigningDetails(
-                        new SigningDetails(ps.getSigningDetails()));
+                // (also maps an already installed package to its signing identity override)
+                parsedPackage.setSigningDetails(SigningIdentityOverrides.apply(
+                        parsedPackage.getPackageName(),
+                        new SigningDetails(ps.getSigningDetails())));
                 return;
             }
 
@@ -1067,7 +1069,8 @@ final class ScanPackageUtils {
                 throw new PackageManagerException(
                         result.getErrorCode(), result.getErrorMessage(), result.getException());
             }
-            parsedPackage.setSigningDetails(result.getResult());
+            parsedPackage.setSigningDetails(SigningIdentityOverrides.apply(
+                    parsedPackage.getPackageName(), result.getResult()));
         } finally {
             Trace.traceEnd(TRACE_TAG_PACKAGE_MANAGER);
         }

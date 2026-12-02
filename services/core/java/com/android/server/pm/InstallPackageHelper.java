@@ -1754,6 +1754,8 @@ final class InstallPackageHelper {
             }
             parsedPackage.setSigningDetails(result.getResult());
         }
+        parsedPackage.setSigningDetails(SigningIdentityOverrides.apply(
+                parsedPackage.getPackageName(), parsedPackage.getSigningDetails()));
 
         if (instantApp && parsedPackage.getSigningDetails().getSignatureSchemeVersion()
                 < SigningDetails.SignatureSchemeVersion.SIGNING_BLOCK_V2) {
