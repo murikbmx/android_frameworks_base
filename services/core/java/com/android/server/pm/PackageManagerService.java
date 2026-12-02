@@ -4512,6 +4512,9 @@ public class PackageManagerService implements PackageSender, TestUtilityService 
 
         mSystemReady = true;
 
+        // Start the user-toggleable signature patches controller (defaults off).
+        SignaturePatchController.init(mContext);
+
         // Initialize Application Shared Memory isDeviceUpgrading flag.
         if (isDeviceUpgradingUsesSharedMemory()) {
             ApplicationSharedMemory.getInstance().setIsDeviceUpgrading(isDeviceUpgrading());
