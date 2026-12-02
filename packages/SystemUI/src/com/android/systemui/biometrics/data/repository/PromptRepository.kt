@@ -25,6 +25,7 @@ import com.android.systemui.biometrics.shared.model.IconType
 import com.android.systemui.biometrics.shared.model.PromptKind
 import com.android.systemui.common.coroutine.ChannelExt.trySendWithFailureLogging
 import com.android.systemui.dagger.SysUISingleton
+import com.android.systemui.statusbar.phone.FaceUnlockController
 import com.android.systemui.utils.coroutines.flow.conflatedCallbackFlow
 import javax.inject.Inject
 import kotlinx.coroutines.channels.awaitClose
@@ -149,17 +150,23 @@ constructor(
 
     private val _faceSettings =
         _userId.map { id -> faceSettings.forUser(id) }.distinctUntilChanged()
+
     private val _faceSettingAlwaysRequireConfirmation =
         _faceSettings.flatMapLatest { it.alwaysRequireConfirmationInApps }.distinctUntilChanged()
 
     private val _isConfirmationRequired = _promptInfo.map { it?.isConfirmationRequested ?: false }
     override val isConfirmationRequired =
-        combine(_isConfirmationRequired, _faceSettingAlwaysRequireConfirmation) {
-                appRequiresConfirmation,
-                forceRequireConfirmation ->
-                forceRequireConfirmation || appRequiresConfirmation
-            }
-            .distinctUntilChanged()
+        if (FaceUnlockController.isSupported) {
+            // Sense face unlock: follow only the user setting
+            _faceSettingAlwaysRequireConfirmation
+        } else {
+            combine(_isConfirmationRequired, _faceSettingAlwaysRequireConfirmation) {
+                    appRequiresConfirmation,
+                    forceRequireConfirmation ->
+                    forceRequireConfirmation || appRequiresConfirmation
+                }
+                .distinctUntilChanged()
+        }
 
     override fun setPrompt(
         promptInfo: PromptInfo,

@@ -56,6 +56,7 @@ import com.android.systemui.display.domain.interactor.DisplayStateInteractor
 import com.android.systemui.display.shared.model.DisplayRotation
 import com.android.systemui.keyguard.shared.model.AcquiredFingerprintAuthenticationStatus
 import com.android.systemui.res.R
+import com.android.systemui.statusbar.phone.FaceUnlockController
 import com.android.systemui.shade.domain.interactor.ShadeInteractor
 import com.android.systemui.util.kotlin.combine
 import com.google.android.msdl.data.model.MSDLToken
@@ -297,8 +298,12 @@ constructor(
      * successful authentication. Confirmation always required when in explicit flow.
      */
     val isConfirmationRequired: Flow<Boolean> =
-        combine(_isOverlayTouched, size) { isOverlayTouched, size ->
-            !isOverlayTouched && size.isNotSmall
+        if (FaceUnlockController.isSupported) {
+            promptSelectorInteractor.isConfirmationRequired
+        } else {
+            combine(_isOverlayTouched, size) { isOverlayTouched, size ->
+                !isOverlayTouched && size.isNotSmall
+            }
         }
 
     /**
@@ -837,11 +842,9 @@ constructor(
     }
 
     private suspend fun needsExplicitConfirmation(modality: BiometricModality): Boolean {
-        val confirmationRequired = isConfirmationRequired.first()
-
         // Only worry about confirmationRequired if face was used to unlock
         if (modality == BiometricModality.Face) {
-            return confirmationRequired
+            return isConfirmationRequired.first()
         }
         // fingerprint only never requires confirmation
         return false

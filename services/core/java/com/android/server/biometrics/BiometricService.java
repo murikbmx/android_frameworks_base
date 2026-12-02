@@ -114,6 +114,8 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
 
+import com.android.server.biometrics.sensors.face.sense.SenseUtils;
+
 /**
  * System service that arbitrates the modality for BiometricPrompt to use.
  */
@@ -263,6 +265,7 @@ public class BiometricService extends SystemService {
 
         // Some devices that shipped before S already have face-specific settings. Instead of
         // migrating, which is complicated, let's just keep using the existing settings.
+        // Sense (software) face unlock uses them as well.
         private final boolean mUseLegacyFaceOnlySettings;
 
         // Only used for legacy face-only devices
@@ -343,9 +346,9 @@ public class BiometricService extends SystemService {
                     .hasSystemFeature(PackageManager.FEATURE_FACE);
 
             // Use the legacy setting on face-only devices that shipped on or before Q
-            mUseLegacyFaceOnlySettings =
-                    Build.VERSION.DEVICE_INITIAL_SDK_INT <= Build.VERSION_CODES.Q
-                    && hasFace && !hasFingerprint;
+            mUseLegacyFaceOnlySettings = SenseUtils.canUseProvider()
+                    || (Build.VERSION.DEVICE_INITIAL_SDK_INT <= Build.VERSION_CODES.Q
+                    && hasFace && !hasFingerprint);
 
             addBiometricListenersForMandatoryBiometrics(fingerprintManager, faceManager);
             updateContentObserver();
