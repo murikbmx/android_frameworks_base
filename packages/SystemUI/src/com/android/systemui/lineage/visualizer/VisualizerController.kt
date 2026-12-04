@@ -15,6 +15,9 @@ import android.content.IntentFilter
 import android.database.ContentObserver
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
 import android.media.MediaMetadata
 import android.media.audiofx.Visualizer
 import android.media.session.PlaybackState
@@ -67,6 +70,7 @@ constructor(
 
     private val resolver = context.contentResolver
     private val wallpaperManager = context.getSystemService(WallpaperManager::class.java)
+    private val audioManager = context.getSystemService(AudioManager::class.java)
 
     private var view: VisualizerView? = null
 
@@ -75,7 +79,14 @@ constructor(
 
     private var enabled = false
     private var screenOn = true
-    private var playing = false
+    // The primary media session reports playing
+    private var sessionPlaying = false
+    // Some media player is actually rendering audio. Players like Yandex Music post their
+    // notification before they start playing and never repost it, so the notification based
+    // media manager never promotes their session: rely on the audio playback state as well.
+    private var audioPlaying = false
+    private val playing
+        get() = sessionPlaying || audioPlaying
     private var artwork: Bitmap? = null
     private var linked = false
     private var shadeExpansion = 0f
@@ -99,10 +110,11 @@ constructor(
     private val mediaListener =
         object : NotificationMediaManager.MediaListener {
             override fun onPrimaryMetadataOrStateChanged(metadata: MediaMetadata?, state: Int) {
-                playing = state == PlaybackState.STATE_PLAYING
+                sessionPlaying = state == PlaybackState.STATE_PLAYING
                 val art =
                     metadata?.getBitmap(MediaMetadata.METADATA_KEY_ART)
                         ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+                if (DEBUG) Log.d(TAG, "media: state=$state art=${art != null}")
                 if (art !== artwork) {
                     artwork = art
                     updateColor()
@@ -135,6 +147,23 @@ constructor(
                 update()
             }
         }
+
+    private val playbackCallback =
+        object : AudioManager.AudioPlaybackCallback() {
+            override fun onPlaybackConfigChanged(configs: List<AudioPlaybackConfiguration>) {
+                val active = configs.any(::isMusicPlaying)
+                if (active != audioPlaying) {
+                    audioPlaying = active
+                    update()
+                }
+            }
+        }
+
+    private fun isMusicPlaying(config: AudioPlaybackConfiguration) =
+        config.playerState == AudioPlaybackConfiguration.PLAYER_STATE_STARTED &&
+            config.audioAttributes.usage.let {
+                it == AudioAttributes.USAGE_MEDIA || it == AudioAttributes.USAGE_UNKNOWN
+            }
 
     private val captureListener =
         object : Visualizer.OnDataCaptureListener {
@@ -178,6 +207,10 @@ constructor(
         runCatching { wallpaperManager?.addOnColorsChangedListener(wallpaperListener, mainHandler) }
             .onFailure { Log.w(TAG, "Unable to track the wallpaper colors", it) }
         mediaManager.addCallback(mediaListener)
+        audioManager?.let {
+            it.registerAudioPlaybackCallback(playbackCallback, mainHandler)
+            audioPlaying = it.activePlaybackConfigurations.any(::isMusicPlaying)
+        }
         // The shade is translucent: fade the bars out while it is pulled down over them
         applicationScope.launch {
             shadeInteractor.get().anyExpansion.collect { expansion ->
@@ -218,7 +251,7 @@ constructor(
         val v = view ?: return
         val show = shouldShow()
         if (DEBUG) {
-            Log.d(TAG, "update: show=$show enabled=$enabled playing=$playing screenOn=$screenOn " +
+            Log.d(TAG, "update: show=$show enabled=$enabled session=$sessionPlaying audio=$audioPlaying screenOn=$screenOn " +
                 "state=${statusBarStateController.state} " +
                 "dozing=${statusBarStateController.isDozing} " +
                 "occluded=${keyguardStateController.isOccluded} linked=$linked")
@@ -305,7 +338,8 @@ constructor(
 
     companion object {
         private const val TAG = "VisualizerController"
-        private const val DEBUG = false
+        // adb shell setprop log.tag.VisualizerController DEBUG
+        private val DEBUG = Log.isLoggable(TAG, Log.DEBUG)
         private const val WHITE_AMOUNT = 0.45f
         private const val SHADE_FADE_SPEED = 2f
     }
