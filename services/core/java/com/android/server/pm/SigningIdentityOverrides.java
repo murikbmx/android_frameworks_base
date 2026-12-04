@@ -23,25 +23,30 @@ import android.util.Slog;
 
 import java.security.MessageDigest;
 import java.util.Base64;
+import java.util.Set;
 
 /**
  * Signing identity overrides for patched apps that keep the original package name.
  *
- * A patched YouTube (Morphe "root" apk, no GmsCore support) keeps the package name
- * com.google.android.youtube but can't be signed with Google's key, so Google Play services
- * refuse it and the app crashes on start. When such an apk is signed with our own release key
- * (and only then), the package manager records and reports YouTube's original Google signing
- * certificates instead, exactly as the stock app has them (v3.1 key rotation lineage).
+ * A patched YouTube or Google Photos (root apk, no GmsCore support) keeps the original
+ * package name but can't be signed with Google's key, so Google Play services refuse it and
+ * the app crashes or loses its Google features. When such an apk is signed with our own release
+ * key (and only then), the package manager records and reports the app's original Google signing
+ * certificates instead, exactly as the stock app has them (v3.1 key rotation lineage). YouTube
+ * and Photos share the same Google signing identity.
  *
  * The apk signature itself is still fully verified: the override is applied to the
  * already-verified result and only for the exact package + signer pair below, so no other
  * apk can claim the Google identity. Keep the release key private: anyone holding it could
- * sign an apk that this device treats as Google's YouTube.
+ * sign an apk that this device treats as Google's YouTube or Photos.
  */
 final class SigningIdentityOverrides {
     private static final String TAG = "SigningIdentityOverride";
 
-    private static final String YOUTUBE_PACKAGE = "com.google.android.youtube";
+    /** Packages signed with the Google identity below in their stock form. */
+    private static final Set<String> PACKAGES = Set.of(
+            "com.google.android.youtube",
+            "com.google.android.apps.photos");
 
     /** SHA-256 of our release signing certificate (github.com/murikbmx/morphe-module). */
     private static final String OWN_CERT_SHA256 =
@@ -93,7 +98,7 @@ final class SigningIdentityOverrides {
             + "P2r12NE8u0Nimm+HshscaQemQhNFXCNPVi9gxVud9PhVmigK7hPj+HyciCptM0KkskvCbJUb"
             + "U32u64Ma2VegQYbHWeVu7nqqncTWVVANNXgB";
 
-    /** Capabilities granted in YouTube's lineage: all but rollback. */
+    /** Capabilities granted in the lineage (same for YouTube and Photos): all but rollback. */
     private static final int LINEAGE_FLAGS = SigningDetails.CertCapabilities.INSTALLED_DATA
             | SigningDetails.CertCapabilities.SHARED_USER_ID
             | SigningDetails.CertCapabilities.PERMISSION
@@ -102,12 +107,12 @@ final class SigningIdentityOverrides {
     private SigningIdentityOverrides() {}
 
     /**
-     * @return the signing details to record for {@code packageName}: YouTube's original ones
-     *         for a YouTube apk signed with our release key, otherwise {@code details} as is.
+     * @return the signing details to record for {@code packageName}: the original Google ones
+     *         for a listed apk signed with our release key, otherwise {@code details} as is.
      */
     static SigningDetails apply(@Nullable String packageName,
             @Nullable SigningDetails details) {
-        if (!YOUTUBE_PACKAGE.equals(packageName) || details == null) {
+        if (packageName == null || !PACKAGES.contains(packageName) || details == null) {
             return details;
         }
         final Signature[] signatures = details.getSignatures();

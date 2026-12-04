@@ -7320,9 +7320,4 @@
     <string name="do_not_disturb_sync_notification_title">Do not disturb</string>
     <!-- Notification content for Do not disturb sync [CHAR LIMIT=NONE] -->
     <string name="do_not_disturb_sync_notification_content">Synced from your nearby device</string>
-
-    <!-- Signature patches feature [CHAR LIMIT=NONE] -->
-    <string name="signature_patch_title">Signature patches</string>
-    <!-- Notification shown when the signature patches auto-disable after the timeout [CHAR LIMIT=NONE] -->
-    <string name="signature_patch_timeout_notice">Signature patches were turned off automatically</string>
 </resources>

@@ -337,9 +337,6 @@ public class PackageManagerServiceUtils {
      * {@link PackageManager#SIGNATURE_NO_MATCH}: if the two signature sets differ.
      */
     public static int compareSignatures(SigningDetails sd1, SigningDetails sd2) {
-        if (SignaturePatchController.isEnabled()) {
-            return PackageManager.SIGNATURE_MATCH;
-        }
         return compareSignatureArrays(sd1.getSignatures(), sd2.getSignatures());
     }
 
@@ -483,10 +480,6 @@ public class PackageManagerServiceUtils {
             PackageSetting disabledPkgSetting, SigningDetails parsedSignatures,
             boolean compareCompat, boolean compareRecover, boolean isRollback)
             throws PackageManagerException {
-        if (SignaturePatchController.isEnabled()) {
-            // Signature patches: accept any signing certificate on update/install.
-            return false;
-        }
         final String packageName = pkgSetting.getPackageName();
         boolean compatMatch = false;
         if (pkgSetting.getSigningDetails().getSignatures() != null) {
@@ -1385,10 +1378,6 @@ public class PackageManagerServiceUtils {
     private static void checkDowngrade(long beforeVersionCode, int beforeBaseRevisionCode,
             @NonNull String[] beforeSplitNames, @NonNull int[] beforeSplitRevisionCodes,
             @NonNull PackageInfoLite after) throws PackageManagerException {
-        if (SignaturePatchController.isEnabled()) {
-            // Signature patches: allow installing an older version over a newer one.
-            return;
-        }
         if (after.getLongVersionCode() < beforeVersionCode) {
             throw new PackageManagerException(INSTALL_FAILED_VERSION_DOWNGRADE,
                     "Update version code " + after.versionCode + " is older than current "
