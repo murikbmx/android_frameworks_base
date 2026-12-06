@@ -24,14 +24,17 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewOutlineProvider
+import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.GridLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.PopupMenu
+import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.TextView
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
 import com.android.systemui.res.R
 
 /** An app of the sidebar or of the app picker. */
@@ -69,6 +72,7 @@ class SidebarPanelView(
     private val itemGap = dp(10)
     private val panelPadding = dp(10)
     private val panelRadius = dp(26).toFloat()
+    private val menuRadius = dp(18).toFloat()
 
     private var apps: List<SidebarApp> = emptyList()
     private var handleCenterY = 0
@@ -119,6 +123,9 @@ class SidebarPanelView(
 
     private var picker: View? = null
 
+    // Back gesture while the picker is open (the window is focusable only then).
+    private val pickerBackCallback = OnBackInvokedCallback { hidePicker() }
+
     init {
         // Hidden until the apps are loaded and the panel is positioned, to avoid a flash of an
         // empty, unpositioned panel.
@@ -134,6 +141,34 @@ class SidebarPanelView(
         }
         return super.onTouchEvent(event)
     }
+
+    /**
+     * Blurs what is behind [target], like the app drawer, with a translucent tint on top. Needs
+     * [target] attached; without cross-window blur (e.g. battery saver) the solid tint stays.
+     */
+    private fun blurBehind(target: View, radius: Float) {
+        // Children get their attach info after the parent's onAttachedToWindow, so fall back to
+        // this view's root, which is the same window for the panel.
+        val root = target.viewRootImpl ?: viewRootImpl ?: return
+        val wm = context.getSystemService(WindowManager::class.java) ?: return
+        if (!wm.isCrossWindowBlurEnabled) return
+        // A shadow would show through the translucent tint
+        target.elevation = 0f
+        target.background =
+            root.createBackgroundBlurDrawable().apply {
+                setBlurRadius(dp(36))
+                setCornerRadius(radius)
+                setColor(BLUR_TINT)
+            }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        blurBehind(panel, panelRadius)
+    }
+
+    private fun blurAvailable() =
+        context.getSystemService(WindowManager::class.java)?.isCrossWindowBlurEnabled == true
 
     private fun solidBackground() =
         GradientDrawable().apply {
@@ -221,25 +256,93 @@ class SidebarPanelView(
             }
         }
 
+    private var itemMenu: PopupWindow? = null
+
+    /** Compact menu next to the icon: "Remove" and up/down arrows. */
     private fun showItemMenu(anchor: View, index: Int) {
-        val themed = ContextThemeWrapper(context, android.R.style.Theme_DeviceDefault_DayNight)
-        PopupMenu(themed, anchor, Gravity.END).apply {
-            menu.add(0, MENU_REMOVE, 0, R.string.sidebar_remove_app)
-            if (index > 0) menu.add(0, MENU_UP, 1, R.string.sidebar_move_up)
-            if (index < apps.size - 1) menu.add(0, MENU_DOWN, 2, R.string.sidebar_move_down)
-            setOnMenuItemClickListener { item ->
-                val updated = apps.toMutableList()
-                when (item.itemId) {
-                    MENU_REMOVE -> updated.removeAt(index)
-                    MENU_UP -> updated.add(index - 1, updated.removeAt(index))
-                    MENU_DOWN -> updated.add(index + 1, updated.removeAt(index))
+        itemMenu?.dismiss()
+        val themed = ContextThemeWrapper(context, android.R.style.Theme_DeviceDefault)
+        val ripple =
+            themed.obtainStyledAttributes(intArrayOf(android.R.attr.selectableItemBackground)).run {
+                try {
+                    getResourceId(0, 0)
+                } finally {
+                    recycle()
                 }
-                setApps(updated)
-                callbacks.onAppsChanged(updated.map { it.component })
-                true
             }
-            show()
+        lateinit var popup: PopupWindow
+        fun change(action: (MutableList<SidebarApp>) -> Unit) {
+            popup.dismiss()
+            val updated = apps.toMutableList().also(action)
+            setApps(updated)
+            callbacks.onAppsChanged(updated.map { it.component })
         }
+        val remove =
+            TextView(themed).apply {
+                text = context.getString(R.string.sidebar_remove_app)
+                setTextColor(Color.WHITE)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                gravity = Gravity.CENTER
+                maxLines = 1
+                setPadding(0, dp(10), 0, dp(10))
+                if (ripple != 0) setBackgroundResource(ripple)
+                setOnClickListener { change { it.removeAt(index) } }
+            }
+        fun arrow(up: Boolean, enabled: Boolean) =
+            ImageView(themed).apply {
+                setImageDrawable(ArrowDrawable(Color.WHITE, density, up))
+                scaleType = ImageView.ScaleType.CENTER
+                contentDescription =
+                    context.getString(
+                        if (up) R.string.sidebar_move_up else R.string.sidebar_move_down
+                    )
+                isEnabled = enabled
+                alpha = if (enabled) 1f else 0.3f
+                if (ripple != 0) setBackgroundResource(ripple)
+                setOnClickListener {
+                    change { list ->
+                        list.add(if (up) index - 1 else index + 1, list.removeAt(index))
+                    }
+                }
+            }
+        val arrows =
+            LinearLayout(themed).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(arrow(true, index > 0), LinearLayout.LayoutParams(0, dp(36), 1f))
+                addView(
+                    arrow(false, index < apps.size - 1),
+                    LinearLayout.LayoutParams(0, dp(36), 1f),
+                )
+            }
+        val content =
+            LinearLayout(themed).apply {
+                orientation = LinearLayout.VERTICAL
+                background =
+                    GradientDrawable().apply {
+                        cornerRadius = menuRadius
+                        setColor(Color.argb(240, 38, 44, 47))
+                    }
+                setPadding(dp(2), dp(4), dp(2), dp(4))
+                // Same width as the panel
+                val width = itemSize + panelPadding * 2 - dp(4)
+                addView(remove, LinearLayout.LayoutParams(width, LayoutParams.WRAP_CONTENT))
+                addView(arrows, LinearLayout.LayoutParams(width, LayoutParams.WRAP_CONTENT))
+            }
+        content.measure(MeasureSpec.UNSPECIFIED, MeasureSpec.UNSPECIFIED)
+        popup =
+            PopupWindow(content, LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT, true).apply {
+                elevation = if (blurAvailable()) 0f else dp(8).toFloat()
+                isOutsideTouchable = true
+                setOnDismissListener { if (itemMenu === this) itemMenu = null }
+            }
+        itemMenu = popup
+        // To the right of the panel, centred on the icon
+        popup.showAsDropDown(
+            anchor,
+            anchor.width + panelPadding + dp(8),
+            -(anchor.height + content.measuredHeight) / 2,
+        )
+        blurBehind(content, menuRadius)
     }
 
     private fun showPicker() {
@@ -249,7 +352,32 @@ class SidebarPanelView(
                 text = context.getString(R.string.sidebar_add_app)
                 setTextColor(Color.WHITE)
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f)
-                setPadding(dp(24), dp(20), dp(24), dp(12))
+                setPadding(dp(24), dp(20), dp(8), dp(12))
+            }
+        val closeButton =
+            ImageView(context).apply {
+                setImageDrawable(CloseDrawable(Color.WHITE, density))
+                scaleType = ImageView.ScaleType.CENTER
+                background =
+                    GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(Color.argb(36, 255, 255, 255))
+                    }
+                contentDescription = context.getString(android.R.string.cancel)
+                setOnClickListener { hidePicker() }
+            }
+        val header =
+            LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(title, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+                addView(
+                    closeButton,
+                    LinearLayout.LayoutParams(dp(40), dp(40)).apply {
+                        topMargin = dp(8)
+                        marginEnd = dp(16)
+                    },
+                )
             }
         val grid =
             GridLayout(context).apply {
@@ -262,7 +390,7 @@ class SidebarPanelView(
                 background = solidBackground()
                 elevation = dp(12).toFloat()
                 isClickable = true
-                addView(title)
+                addView(header)
                 addView(
                     ScrollView(context).apply {
                         isVerticalScrollBarEnabled = false
@@ -281,7 +409,12 @@ class SidebarPanelView(
             },
         )
         picker = card
+        blurBehind(card, panelRadius)
         callbacks.onFullscreenChanged(true)
+        findOnBackInvokedDispatcher()?.registerOnBackInvokedCallback(
+            OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+            pickerBackCallback,
+        )
         panel.animate().alpha(0f).setDuration(150).start()
         card.alpha = 0f
         card.scaleX = 0.94f
@@ -328,12 +461,14 @@ class SidebarPanelView(
     private fun hidePicker() {
         val card = picker ?: return
         picker = null
+        findOnBackInvokedDispatcher()?.unregisterOnBackInvokedCallback(pickerBackCallback)
         removeView(card)
         callbacks.onFullscreenChanged(false)
         panel.animate().alpha(1f).setDuration(150).start()
     }
 
     fun close() {
+        itemMenu?.dismiss()
         if (closing) return
         if (picker != null) {
             hidePicker()
@@ -398,9 +533,80 @@ class SidebarPanelView(
     }
 
     private companion object {
-        const val MENU_REMOVE = 1
-        const val MENU_UP = 2
-        const val MENU_DOWN = 3
+        /** Tint over the blur, as translucent as the app drawer scrim */
+        val BLUR_TINT = Color.argb(150, 30, 34, 37)
+    }
+
+    /** An up or down arrow drawn with rounded strokes. */
+    private class ArrowDrawable(color: Int, density: Float, private val up: Boolean) : Drawable() {
+        private val size = (20 * density).toInt()
+        private val paint =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.color = color
+                strokeWidth = 2.2f * density
+                strokeCap = Paint.Cap.ROUND
+            }
+
+        override fun draw(canvas: Canvas) {
+            val cx = bounds.exactCenterX()
+            val cy = bounds.exactCenterY()
+            val half = size * 0.32f
+            val tip = if (up) cy - half else cy + half
+            val tail = if (up) cy + half else cy - half
+            val wing = if (up) tip + half * 0.75f else tip - half * 0.75f
+            canvas.drawLine(cx, tail, cx, tip, paint)
+            canvas.drawLine(cx - half * 0.75f, wing, cx, tip, paint)
+            canvas.drawLine(cx + half * 0.75f, wing, cx, tip, paint)
+        }
+
+        override fun getIntrinsicWidth() = size
+
+        override fun getIntrinsicHeight() = size
+
+        override fun setAlpha(alpha: Int) {
+            paint.alpha = alpha
+        }
+
+        override fun setColorFilter(colorFilter: ColorFilter?) {
+            paint.colorFilter = colorFilter
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity() = PixelFormat.TRANSLUCENT
+    }
+
+    /** A "×" drawn with two rounded strokes. */
+    private class CloseDrawable(color: Int, density: Float) : Drawable() {
+        private val size = (20 * density).toInt()
+        private val paint =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                this.color = color
+                strokeWidth = 2.2f * density
+                strokeCap = Paint.Cap.ROUND
+            }
+
+        override fun draw(canvas: Canvas) {
+            val cx = bounds.exactCenterX()
+            val cy = bounds.exactCenterY()
+            val half = size * 0.3f
+            canvas.drawLine(cx - half, cy - half, cx + half, cy + half, paint)
+            canvas.drawLine(cx - half, cy + half, cx + half, cy - half, paint)
+        }
+
+        override fun getIntrinsicWidth() = size
+
+        override fun getIntrinsicHeight() = size
+
+        override fun setAlpha(alpha: Int) {
+            paint.alpha = alpha
+        }
+
+        override fun setColorFilter(colorFilter: ColorFilter?) {
+            paint.colorFilter = colorFilter
+        }
+
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity() = PixelFormat.TRANSLUCENT
     }
 }
 

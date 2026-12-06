@@ -13,6 +13,7 @@ import android.content.ComponentCallbacks
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.LauncherActivityInfo
 import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -81,9 +82,40 @@ constructor(
     private var panelParams: LayoutParams? = null
     private var moveStartY = 0
 
+    // Panel apps with their icons, kept so the panel opens at once: loading the icons on every
+    // open took seconds after a long idle (cold icon caches, busy background thread).
+    private var cachedApps: List<SidebarApp>? = null
+    private var cacheGeneration = 0
+
     private val settingsObserver =
         object : ContentObserver(mainHandler) {
             override fun onChange(selfChange: Boolean) = refresh()
+        }
+
+    private val appsObserver =
+        object : ContentObserver(mainHandler) {
+            override fun onChange(selfChange: Boolean) = reloadApps()
+        }
+
+    private val packageCallback =
+        object : LauncherApps.Callback() {
+            override fun onPackageRemoved(packageName: String, user: UserHandle) = reloadApps()
+
+            override fun onPackageAdded(packageName: String, user: UserHandle) = reloadApps()
+
+            override fun onPackageChanged(packageName: String, user: UserHandle) = reloadApps()
+
+            override fun onPackagesAvailable(
+                packageNames: Array<out String>,
+                user: UserHandle,
+                replacing: Boolean,
+            ) = reloadApps()
+
+            override fun onPackagesUnavailable(
+                packageNames: Array<out String>,
+                user: UserHandle,
+                replacing: Boolean,
+            ) = reloadApps()
         }
 
     private val keyguardCallback =
@@ -93,7 +125,12 @@ constructor(
 
     private val userCallback =
         object : UserTracker.Callback {
-            override fun onUserChanged(newUser: Int, userContext: Context) = refresh()
+            override fun onUserChanged(newUser: Int, userContext: Context) {
+                closePanel(animate = false)
+                cachedApps = null
+                cacheGeneration++
+                refresh()
+            }
         }
 
     private val configCallbacks =
@@ -117,6 +154,13 @@ constructor(
             settingsObserver,
             UserHandle.USER_ALL,
         )
+        resolver.registerContentObserver(
+            Settings.Secure.getUriFor(SidebarSettings.KEY_APPS),
+            false,
+            appsObserver,
+            UserHandle.USER_ALL,
+        )
+        launcherApps.registerCallback(packageCallback, mainHandler)
         keyguardStateController.addCallback(keyguardCallback)
         userTracker.addCallback(userCallback, mainExecutor)
         context.registerComponentCallbacks(configCallbacks)
@@ -176,6 +220,7 @@ constructor(
 
     private fun showHandle() {
         if (handleView != null) return
+        if (cachedApps == null) reloadApps()
         val view =
             SidebarHandleView(
                 context,
@@ -263,6 +308,10 @@ constructor(
                         val v = panelView ?: return
                         val p = panelParams ?: return
                         p.width = if (fullscreen) LayoutParams.MATCH_PARENT else LayoutParams.WRAP_CONTENT
+                        // Focusable only with the picker open, so the back gesture closes it
+                        p.flags =
+                            if (fullscreen) p.flags and LayoutParams.FLAG_NOT_FOCUSABLE.inv()
+                            else p.flags or LayoutParams.FLAG_NOT_FOCUSABLE
                         runCatching { windowManager.updateViewLayout(v, p) }
                     }
                 },
@@ -297,12 +346,40 @@ constructor(
         panelParams = params
         handleView?.dimmed = true
         val centerY = (handleParams?.y ?: handleTop()) + handleHeight / 2
-        bgExecutor.execute {
-            val byComponent = queryApps().associateBy { it.component }
-            val apps = SidebarSettings.apps(resolver, userId).mapNotNull { byComponent[it] }
-            mainExecutor.execute { panelView?.show(apps, centerY) }
+        val cached = cachedApps
+        if (cached != null) {
+            view.show(cached, centerY)
+        } else {
+            reloadApps { apps -> if (panelView === view) view.show(apps, centerY) }
         }
     }
+
+    /** Loads the panel apps (only those, not every launcher app) into [cachedApps]. */
+    private fun reloadApps(onLoaded: ((List<SidebarApp>) -> Unit)? = null) {
+        val generation = ++cacheGeneration
+        val user = userTracker.userHandle
+        val components = SidebarSettings.apps(resolver, userId)
+        bgExecutor.execute {
+            val apps = components.mapNotNull { resolveApp(it, user) }
+            mainExecutor.execute {
+                if (generation == cacheGeneration) cachedApps = apps
+                onLoaded?.invoke(apps)
+            }
+        }
+    }
+
+    private fun resolveApp(component: ComponentName, user: UserHandle): SidebarApp? =
+        runCatching {
+                val intent =
+                    Intent(Intent.ACTION_MAIN)
+                        .addCategory(Intent.CATEGORY_LAUNCHER)
+                        .setComponent(component)
+                launcherApps.resolveActivity(intent, user)?.toSidebarApp()
+            }
+            .getOrNull()
+
+    private fun LauncherActivityInfo.toSidebarApp() =
+        SidebarApp(componentName, label, getBadgedIcon(0))
 
     private fun closePanel(animate: Boolean = true) {
         val view = panelView ?: return
@@ -319,7 +396,7 @@ constructor(
     private fun queryApps(): List<SidebarApp> =
         runCatching {
                 launcherApps.getActivityList(null, userTracker.userHandle).map {
-                    SidebarApp(it.componentName, it.label, it.getBadgedIcon(0))
+                    it.toSidebarApp()
                 }
             }
             .getOrDefault(emptyList())

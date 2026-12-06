@@ -166,9 +166,6 @@ class ModernStatusBarMobileView(context: Context, attrs: AttributeSet?) :
             // Stretch the indicator a bit horizontally so it reads better at this size.
             typeView.pivotX = 0f
             typeView.scaleX = 1.1f
-            // Stretch the indicator a bit horizontally so it reads better at this size.
-            typeView.pivotX = 0f
-            typeView.scaleX = 1.1f
             signalFrame.clipChildren = false
             group.clipChildren = false
         } else {
