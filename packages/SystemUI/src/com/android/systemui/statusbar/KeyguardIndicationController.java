@@ -135,6 +135,8 @@ import com.android.systemui.util.wakelock.WakeLock;
 
 import dagger.Lazy;
 
+import lineageos.health.HealthInterface;
+
 import java.io.PrintWriter;
 import java.text.NumberFormat;
 import java.util.ArrayList;
@@ -1300,7 +1302,7 @@ public class KeyguardIndicationController {
     @Nullable
     /**
      * Charging state with time left, then the details: "44 % • Fast charging • Full in 32 min"
-     * and "2.9 A · 25.4 W · 33.1 °C". When the first line is wider than the indication,
+     * and "2.9 A · 5.0 V · 25.4 W · 33.1 °C". When the first line is wider than the indication,
      * the time left gets a line of its own instead of wrapping after a dangling "•". No line
      * wraps in the middle of a value.
      */
@@ -1339,6 +1341,19 @@ public class KeyguardIndicationController {
         return width <= 0 || mLockScreenIndicationView.getPaint().measureText(text) <= width;
     }
 
+    /** vendor.lineage.health.FastChargeMode.NONE */
+    private static final int FAST_CHARGE_MODE_NONE = 1;
+
+    private boolean isSlowChargingSelected() {
+        try {
+            HealthInterface health = HealthInterface.getInstance(mContext);
+            return health.isFastChargeSupported()
+                    && health.getFastChargeMode() == FAST_CHARGE_MODE_NONE;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
     private String computeChargingDetails() {
         if (!mPowerPluggedIn || mPowerCharged || Settings.Secure.getIntForUser(
                 mContext.getContentResolver(), Settings.Secure.LOCKSCREEN_CHARGING_DETAILS, 0,
@@ -1361,6 +1376,13 @@ public class KeyguardIndicationController {
         if (currentMicroAmps != Integer.MIN_VALUE && currentMicroAmps != 0) {
             final float amps = Math.abs(currentMicroAmps) / 1_000_000f;
             details.add(res.getString(R.string.keyguard_charging_details_current, amps));
+            // Negotiated input voltage, e.g. 5 V or 9 V
+            final int maxChargingMicroVolts = batteryIntent.getIntExtra(
+                    BatteryManager.EXTRA_MAX_CHARGING_VOLTAGE, 0);
+            if (maxChargingMicroVolts > 0) {
+                details.add(res.getString(R.string.keyguard_charging_details_voltage,
+                        maxChargingMicroVolts / 1_000_000f));
+            }
             if (voltageMilliVolts > 0) {
                 details.add(res.getString(R.string.keyguard_charging_details_power,
                         amps * voltageMilliVolts / 1000f));
@@ -1588,6 +1610,11 @@ public class KeyguardIndicationController {
             mPowerCharged = status.isCharged();
             mChargingWattage = status.maxChargingWattage;
             mChargingSpeed = status.getChargingSpeed(mContext);
+            // The speed comes from the source wattage: with slow charging selected
+            // (5V only, current limited) don't call it fast.
+            if (mChargingSpeed == BatteryStatus.CHARGING_FAST && isSlowChargingSelected()) {
+                mChargingSpeed = BatteryStatus.CHARGING_REGULAR;
+            }
             mChargingStatus = status.chargingStatus;
             mBatteryLevel = status.level;
             mBatteryPresent = status.present;
