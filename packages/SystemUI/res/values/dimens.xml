@@ -2312,4 +2312,9 @@
     <dimen name="usb_device_dialog_button_background_radius_full">360dp</dimen>
     <!-- Usb Device Dialog values end -->
 
+
+    <!-- Space between the small lock screen clock and the weather next to it -->
+    <dimen name="keyguard_weather_margin">20dp</dimen>
+    <!-- Space between the city and the icon in the single row next to the date -->
+    <dimen name="keyguard_weather_gap">8dp</dimen>
 </resources>

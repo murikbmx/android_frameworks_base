@@ -1561,7 +1561,7 @@
         <item name="android:gravity">center_horizontal</item>
         <item name="android:ellipsize">none</item>
         <item name="android:shadowColor">@color/keyguard_shadow_color</item>
-        <item name="android:shadowRadius">?attr/shadowRadius</item>
+        <item name="android:shadowRadius">@dimen/keyguard_shadow_radius</item>
     </style>
 
     <style name="DreamOverlayComplicationClockTextStyle">
@@ -1744,5 +1744,15 @@
         <item name="android:dialogCornerRadius">28dp</item>
         <item name="android:windowMinWidthMajor">60%</item>
         <item name="android:windowMinWidthMinor">100%</item>
+    </style>
+
+    <!-- Weather next to the lock screen clock -->
+    <style name="KeyguardWeatherText">
+        <item name="android:fontFamily">@*android:string/config_headlineFontFamilyMedium</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:textColor">@android:color/white</item>
+        <item name="android:shadowColor">@color/keyguard_shadow_color</item>
+        <item name="android:shadowRadius">@dimen/keyguard_shadow_radius</item>
     </style>
 </resources>
