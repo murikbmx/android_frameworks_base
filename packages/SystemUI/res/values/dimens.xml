@@ -2317,4 +2317,7 @@
     <dimen name="keyguard_weather_margin">20dp</dimen>
     <!-- Space between the city and the icon in the single row next to the date -->
     <dimen name="keyguard_weather_gap">8dp</dimen>
+    <!-- Weather icon next to the small clock and in the date line -->
+    <dimen name="keyguard_weather_icon">36dp</dimen>
+    <dimen name="keyguard_weather_icon_row">26dp</dimen>
 </resources>

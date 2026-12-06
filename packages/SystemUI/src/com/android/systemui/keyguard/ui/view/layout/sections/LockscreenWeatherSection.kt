@@ -161,6 +161,18 @@ constructor(
         (city.layoutParams as android.view.ViewGroup.MarginLayoutParams).marginEnd =
             if (largeClock) context.resources.getDimensionPixelSize(R.dimen.keyguard_weather_gap)
             else 0
+        // in the date line the row matches the date text; next to the clock it is bigger
+        val res = context.resources
+        view.findViewById<TextView>(R.id.keyguard_weather_temp).setTextSize(
+            android.util.TypedValue.COMPLEX_UNIT_SP, if (largeClock) 18f else 26f)
+        val iconPx = res.getDimensionPixelSize(
+            if (largeClock) R.dimen.keyguard_weather_icon_row else R.dimen.keyguard_weather_icon)
+        view.findViewById<View>(R.id.keyguard_weather_icon).layoutParams.apply {
+            width = iconPx
+            height = iconPx
+        }
+        view.findViewById<View>(R.id.keyguard_weather_icon).requestLayout()
+        city.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, if (largeClock) 18f else 15f)
         view.findViewById<View>(R.id.keyguard_weather_condition).visibility =
             if (largeClock || view.findViewById<TextView>(R.id.keyguard_weather_condition)
                     .text.isNullOrEmpty()) View.GONE else View.VISIBLE
@@ -174,7 +186,10 @@ constructor(
             constrainHeight(R.id.keyguard_weather, ConstraintSet.WRAP_CONTENT)
             setVisibility(R.id.keyguard_weather, ConstraintSet.VISIBLE)
             if (keyguardClockViewModel.isLargeClockVisible.value) {
-                // at the end of the date line, above the large clock
+                // at the end of the date line, above the large clock; the small clock is gone
+                // here, so the start must not follow it
+                clear(R.id.keyguard_weather, ConstraintSet.START)
+                setHorizontalBias(R.id.keyguard_weather, 1f)
                 connect(
                     R.id.keyguard_weather,
                     ConstraintSet.END,

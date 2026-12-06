@@ -34,8 +34,8 @@
 
             <ImageView
                 android:id="@+id/keyguard_weather_icon"
-                android:layout_width="36dp"
-                android:layout_height="36dp"
+                android:layout_width="@dimen/keyguard_weather_icon"
+                android:layout_height="@dimen/keyguard_weather_icon"
                 android:importantForAccessibility="no" />
 
             <TextView
