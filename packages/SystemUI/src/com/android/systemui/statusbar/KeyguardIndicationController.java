@@ -138,7 +138,6 @@ import dagger.Lazy;
 import java.io.PrintWriter;
 import java.text.NumberFormat;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -1300,25 +1299,44 @@ public class KeyguardIndicationController {
      */
     @Nullable
     /**
-     * Charging state, time left and details on their own lines, so that the long indication
-     * never wraps in the middle of a value: "44 % • Fast charging", "Full in 32 min",
-     * "2.9 A · 25.4 W · 33.1 °C".
+     * Charging state with time left, then the details: "44 % • Fast charging • Full in 32 min"
+     * and "2.9 A · 25.4 W · 33.1 °C". When the first line is wider than the indication,
+     * the time left gets a line of its own instead of wrapping after a dangling "•". No line
+     * wraps in the middle of a value.
      */
-    private static String stackChargingLines(String powerIndication, String details) {
+    private String stackChargingLines(String powerIndication, String details) {
         final String[] parts = powerIndication.split(" • ");
         final List<String> lines = new ArrayList<>();
-        if (parts.length >= 3) {
-            lines.add(parts[0] + " • " + parts[1]);
-            lines.add(String.join(" • ", Arrays.copyOfRange(parts, 2, parts.length)));
+        final String oneLine = keepTogether(parts, 0, parts.length, "\u00A0•\u00A0");
+        if (parts.length >= 3 && !fitsIndicationWidth(oneLine)) {
+            lines.add(keepTogether(parts, 0, 2, "\u00A0•\u00A0"));
+            lines.add(keepTogether(parts, 2, parts.length, "\u00A0•\u00A0"));
         } else {
-            lines.add(powerIndication);
+            lines.add(oneLine);
         }
-        lines.add(details);
-        // No wrapping inside a line
-        for (int i = 0; i < lines.size(); i++) {
-            lines.set(i, lines.get(i).replace(' ', '\u00A0'));
-        }
+        final String[] values = details.split(" · ");
+        // If even this is too wide, break between the values only
+        lines.add(keepTogether(values, 0, values.length, "\u00A0· "));
         return String.join("\n", lines);
+    }
+
+    /** Joins parts[from, to) with spaces inside each value made non-breaking. */
+    private static String keepTogether(String[] parts, int from, int to, String separator) {
+        final List<String> joined = new ArrayList<>();
+        for (int i = from; i < to; i++) {
+            joined.add(parts[i].replace(' ', '\u00A0'));
+        }
+        return String.join(separator, joined);
+    }
+
+    /** Whether the text fits on one line of the lock screen indication (true if not laid out). */
+    private boolean fitsIndicationWidth(String text) {
+        final View view = mLockScreenIndicationView;
+        if (view == null || !(view.getParent() instanceof View)) return true;
+        final View parent = (View) view.getParent();
+        final int width = parent.getWidth() - parent.getPaddingLeft() - parent.getPaddingRight()
+                - view.getPaddingLeft() - view.getPaddingRight();
+        return width <= 0 || mLockScreenIndicationView.getPaint().measureText(text) <= width;
     }
 
     private String computeChargingDetails() {
