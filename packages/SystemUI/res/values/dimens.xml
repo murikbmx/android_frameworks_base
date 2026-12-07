@@ -972,7 +972,7 @@
     <dimen name="keyguard_affordance_vertical_offset">32dp</dimen>
     <!-- Value should be at least sum of 'keyguard_affordance_width' +
          'keyguard_affordance_horizontal_offset' -->
-    <dimen name="keyguard_indication_area_padding">82dp</dimen>
+    <dimen name="keyguard_indication_area_padding">56dp</dimen>
 
     <!-- The width/padding of the communal tutorial indicator on keyguard. -->
     <dimen name="communal_tutorial_indicator_fixed_width">168dp</dimen>
@@ -2312,4 +2312,12 @@
     <dimen name="usb_device_dialog_button_background_radius_full">360dp</dimen>
     <!-- Usb Device Dialog values end -->
 
+
+    <!-- Space between the small lock screen clock and the weather next to it -->
+    <dimen name="keyguard_weather_margin">20dp</dimen>
+    <!-- Space between the city and the icon in the single row next to the date -->
+    <dimen name="keyguard_weather_gap">8dp</dimen>
+    <!-- Weather icon next to the small clock and in the date line -->
+    <dimen name="keyguard_weather_icon">36dp</dimen>
+    <dimen name="keyguard_weather_icon_row">26dp</dimen>
 </resources>
