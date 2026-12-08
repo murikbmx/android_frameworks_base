@@ -617,6 +617,13 @@
             </meta-data>
         </service>
 
+        <!-- Chooses the app opened by a lock screen app shortcut -->
+        <activity android:name=".keyguard.ui.KeyguardAppShortcutPickerActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <activity android:name=".tuner.TunerActivity"
                   android:enabled="false"
                   android:icon="@drawable/tuner"

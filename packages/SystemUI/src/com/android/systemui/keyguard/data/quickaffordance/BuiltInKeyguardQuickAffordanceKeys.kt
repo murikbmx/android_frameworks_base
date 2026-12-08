@@ -24,6 +24,8 @@ package com.android.systemui.keyguard.data.quickaffordance
  */
 object BuiltInKeyguardQuickAffordanceKeys {
     // Please keep alphabetical order of const names to simplify future maintenance.
+    const val APP_SHORTCUT_1 = "app_shortcut_1"
+    const val APP_SHORTCUT_2 = "app_shortcut_2"
     const val CAMERA = "camera"
     const val CREATE_NOTE = "create_note"
     const val DO_NOT_DISTURB = "do_not_disturb"
