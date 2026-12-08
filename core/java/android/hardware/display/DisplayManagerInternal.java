@@ -239,6 +239,12 @@ public abstract class DisplayManagerInternal {
             SparseArray<SurfaceControl.Transaction> displayTransactions);
 
     /**
+     * Sets the refresh rate the user picked for the app in front of the display, or 0 for none.
+     * It wins over the peak refresh rate setting, but not over battery saver or thermal limits.
+     */
+    public abstract void setUserAppRefreshRate(int displayId, float refreshRate);
+
+    /**
      * Tells the display manager about properties of the display that depend on the windows on it.
      * This includes whether there is interesting unique content on the specified logical display,
      * and whether the one of the windows has a preferred refresh rate.

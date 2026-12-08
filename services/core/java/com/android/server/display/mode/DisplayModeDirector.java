@@ -1360,6 +1360,27 @@ public class DisplayModeDirector {
     /**
      *  Responsible for keeping track of app requested refresh rates per display
      */
+    private final SparseArray<Float> mUserAppRefreshRates = new SparseArray<>();
+
+    /**
+     * Sets the refresh rate the user picked for the app in front of the display, or 0 for none.
+     * Unlike app requests it is not limited by the peak refresh rate setting.
+     */
+    public void setUserAppRefreshRate(int displayId, float refreshRate) {
+        // Called on every window traversal, only update the vote when the rate changes.
+        synchronized (mUserAppRefreshRates) {
+            if (mUserAppRefreshRates.get(displayId, 0f) == refreshRate) {
+                return;
+            }
+            mUserAppRefreshRates.put(displayId, refreshRate);
+        }
+        final Vote vote = refreshRate > 0
+                ? Vote.forVotes(List.of(Vote.forPhysicalRefreshRates(refreshRate, refreshRate),
+                        Vote.forRenderFrameRates(refreshRate, refreshRate)))
+                : null;
+        mVotesStorage.updateVote(displayId, Vote.PRIORITY_USER_SETTING_APP_REFRESH_RATE, vote);
+    }
+
     public final class AppRequestObserver {
         private final boolean mEnableSizeVote;
 
