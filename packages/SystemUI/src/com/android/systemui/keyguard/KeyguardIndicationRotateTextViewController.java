@@ -273,7 +273,16 @@ public class KeyguardIndicationRotateTextViewController extends
                 || previousIndicationType != mCurrIndicationType) {
             mLogger.logKeyguardSwitchIndication(type,
                     mCurrMessage != null ? mCurrMessage.toString() : null);
-            mView.switchIndication(mIndicationMessages.get(type));
+            if (type == INDICATION_TYPE_BATTERY && previousIndicationType == type
+                    && !TextUtils.isEmpty(previousMessage)
+                    && !TextUtils.isEmpty(mCurrMessage)) {
+                // The charging details (current, voltage, power, temperature) change every
+                // few seconds: update the shown battery text in place instead of animating
+                // it out and back in, which looks like the charger reconnecting.
+                mView.updateIndicationInPlace(mCurrMessage, mIndicationMessages.get(type));
+            } else {
+                mView.switchIndication(mIndicationMessages.get(type));
+            }
         }
 
         // only schedule next indication if there's more than just this indication in the queue
