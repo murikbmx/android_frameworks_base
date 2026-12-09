@@ -16,12 +16,15 @@ import android.database.ContentObserver
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.media.AudioAttributes
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.AudioPlaybackConfiguration
 import android.media.MediaMetadata
 import android.media.audiofx.Visualizer
 import android.media.session.PlaybackState
 import android.os.Handler
+import android.os.SystemClock
 import android.os.UserHandle
 import android.util.Log
 import android.view.View
@@ -76,6 +79,18 @@ constructor(
 
     // Only touched on the background thread
     private var visualizer: Visualizer? = null
+    private var visualizerSession = 0
+
+    // Audio session of a playing media player, 0 if there is none
+    private var musicSession = 0
+    // The output mix stays silent while music plays: the music bypasses it. On the spatializer
+    // output used for headphones only the spatialized (multichannel) tracks go through the
+    // output mix effects, the stereo music is mixed in after them. Capture the session of the
+    // player instead, until the audio devices change.
+    private var mixSilent = false
+    private var silentSince = 0L
+    // Session the visualizer is linked to, 0 for the output mix
+    private var linkedSession = 0
 
     private var enabled = false
     private var screenOn = true
@@ -151,13 +166,38 @@ constructor(
     private val playbackCallback =
         object : AudioManager.AudioPlaybackCallback() {
             override fun onPlaybackConfigChanged(configs: List<AudioPlaybackConfiguration>) {
-                val active = configs.any(::isMusicPlaying)
+                val music = configs.filter(::isMusicPlaying)
+                val session = music.firstOrNull { it.sessionId > 0 }?.sessionId ?: 0
+                if (session != musicSession) {
+                    if (DEBUG) Log.d(TAG, "music session $musicSession -> $session")
+                    musicSession = session
+                    relink()
+                }
+                val active = music.isNotEmpty()
                 if (active != audioPlaying) {
                     audioPlaying = active
                     update()
                 }
             }
         }
+
+    private val deviceCallback =
+        object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(devices: Array<AudioDeviceInfo>) = onDevicesChanged()
+
+            override fun onAudioDevicesRemoved(devices: Array<AudioDeviceInfo>) =
+                onDevicesChanged()
+        }
+
+    private fun onDevicesChanged() {
+        // The music may go through the output mix on the new route
+        silentSince = 0L
+        if (mixSilent) {
+            if (DEBUG) Log.d(TAG, "audio devices changed, back to the output mix")
+            mixSilent = false
+            relink()
+        }
+    }
 
     private fun isMusicPlaying(config: AudioPlaybackConfiguration) =
         config.playerState == AudioPlaybackConfiguration.PLAYER_STATE_STARTED &&
@@ -170,10 +210,47 @@ constructor(
             override fun onWaveFormDataCapture(v: Visualizer, waveform: ByteArray, rate: Int) {}
 
             override fun onFftDataCapture(v: Visualizer, fft: ByteArray, samplingRate: Int) {
+                // Called on the background thread the visualizer was created on
+                if (v !== visualizer) return
                 val data = fft.copyOf()
-                mainHandler.post { view?.onFftData(data) }
+                val session = visualizerSession
+                mainHandler.post { onFftData(session, data) }
             }
         }
+
+    private fun onFftData(session: Int, fft: ByteArray) {
+        if (session != linkedSession) return
+        view?.onFftData(fft)
+        if (session != 0 || !playing || musicSession == 0) {
+            silentSince = 0L
+            return
+        }
+        if (fft.any { it > 1 || it < -1 }) {
+            silentSince = 0L
+            return
+        }
+        val now = SystemClock.uptimeMillis()
+        if (silentSince == 0L) {
+            silentSince = now
+        } else if (now - silentSince >= SILENT_MIX_MS) {
+            if (DEBUG) Log.d(TAG, "output mix silent, linking to session $musicSession")
+            silentSince = 0L
+            mixSilent = true
+            relink()
+        }
+    }
+
+    private fun targetSession() = if (mixSilent) musicSession else 0
+
+    /** Moves a linked visualizer to the session it should capture. */
+    private fun relink() {
+        if (!linked) return
+        val session = targetSession()
+        if (session == linkedSession) return
+        linkedSession = session
+        silentSince = 0L
+        bgHandler.post { link(session) }
+    }
 
     override fun start() {
         // The shade window is set up by other CoreStartables, look it up once they are done
@@ -209,7 +286,10 @@ constructor(
         mediaManager.addCallback(mediaListener)
         audioManager?.let {
             it.registerAudioPlaybackCallback(playbackCallback, mainHandler)
-            audioPlaying = it.activePlaybackConfigurations.any(::isMusicPlaying)
+            it.registerAudioDeviceCallback(deviceCallback, mainHandler)
+            val music = it.activePlaybackConfigurations.filter(::isMusicPlaying)
+            audioPlaying = music.isNotEmpty()
+            musicSession = music.firstOrNull { c -> c.sessionId > 0 }?.sessionId ?: 0
         }
         // The shade is translucent: fade the bars out while it is pulled down over them
         applicationScope.launch {
@@ -252,6 +332,7 @@ constructor(
         val show = shouldShow()
         if (DEBUG) {
             Log.d(TAG, "update: show=$show enabled=$enabled session=$sessionPlaying audio=$audioPlaying screenOn=$screenOn " +
+                "session=$linkedSession music=$musicSession mixSilent=$mixSilent " +
                 "state=${statusBarStateController.state} " +
                 "dozing=${statusBarStateController.isDozing} " +
                 "occluded=${keyguardStateController.isOccluded} linked=$linked")
@@ -260,7 +341,10 @@ constructor(
             v.visibility = View.VISIBLE
             if (!linked) {
                 linked = true
-                bgHandler.post(::link)
+                val session = targetSession()
+                linkedSession = session
+                silentSince = 0L
+                bgHandler.post { link(session) }
             }
             v.start()
         } else if (linked) {
@@ -277,26 +361,33 @@ constructor(
         }
     }
 
-    private fun link() {
-        if (visualizer != null) return
-        visualizer =
-            try {
-                // Session 0 is the output mix
-                Visualizer(0).apply {
-                    enabled = false
-                    captureSize = Visualizer.getCaptureSizeRange()[0]
-                    setDataCaptureListener(
-                        captureListener,
-                        Visualizer.getMaxCaptureRate(),
-                        false,
-                        true,
-                    )
-                    enabled = true
-                }
-            } catch (e: Exception) {
-                Log.e(TAG, "Unable to start the visualizer", e)
-                null
+    private fun link(session: Int) {
+        if (visualizer != null) {
+            if (visualizerSession == session) return
+            unlink()
+        }
+        visualizer = createVisualizer(session)
+        if (visualizer == null && session != 0) {
+            // The player may be gone already, show what the output mix has
+            visualizer = createVisualizer(0)
+            mainHandler.post { if (linkedSession == session) linkedSession = 0 }
+        }
+    }
+
+    /** Session 0 is the output mix. */
+    private fun createVisualizer(session: Int): Visualizer? {
+        visualizerSession = session
+        return try {
+            Visualizer(session).apply {
+                enabled = false
+                captureSize = Visualizer.getCaptureSizeRange()[0]
+                setDataCaptureListener(captureListener, Visualizer.getMaxCaptureRate(), false, true)
+                enabled = true
             }
+        } catch (e: Exception) {
+            Log.e(TAG, "Unable to start the visualizer on session $session", e)
+            null
+        }
     }
 
     private fun unlink() {
@@ -305,6 +396,7 @@ constructor(
             it.release()
         }
         visualizer = null
+        visualizerSession = 0
     }
 
     /** Colors the bars after the album art, or the lockscreen wallpaper without one. */
@@ -342,5 +434,6 @@ constructor(
         private val DEBUG = Log.isLoggable(TAG, Log.DEBUG)
         private const val WHITE_AMOUNT = 0.45f
         private const val SHADE_FADE_SPEED = 2f
+        private const val SILENT_MIX_MS = 1500L
     }
 }
