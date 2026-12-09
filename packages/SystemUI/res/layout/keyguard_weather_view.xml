@@ -53,5 +53,30 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:textSize="13sp" />
+
+        <!-- sunrise, sunset and the moon (a setting of the Weather app) -->
+        <LinearLayout
+            android:id="@+id/keyguard_weather_astro"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="2dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:visibility="gone">
+
+            <ImageView
+                android:id="@+id/keyguard_weather_moon"
+                android:layout_width="14dp"
+                android:layout_height="14dp"
+                android:importantForAccessibility="no" />
+
+            <TextView
+                android:id="@+id/keyguard_weather_astro_text"
+                style="@style/KeyguardWeatherText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:textSize="13sp" />
+        </LinearLayout>
     </LinearLayout>
 </FrameLayout>

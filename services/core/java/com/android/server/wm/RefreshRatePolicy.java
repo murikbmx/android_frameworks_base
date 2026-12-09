@@ -165,7 +165,7 @@ class RefreshRatePolicy {
      * Returns the refresh rate the user picked for the window's app, snapped to a rate the
      * display supports, or 0 if there is none.
      */
-    private float getAppRefreshRateOverride(WindowState w) {
+    float getAppRefreshRateOverride(WindowState w) {
         // A PiP window is not the app in front, so the user's choice must not apply.
         if (w.inPinnedWindowingMode()) {
             return 0;
@@ -371,8 +371,9 @@ class RefreshRatePolicy {
             return 0;
         }
 
-        // The user's per-app choice pins the render rate range to that rate. This is an app
-        // request vote, so battery saver and other higher priority limits still win.
+        // The user's per-app choice pins the render rate range to that rate. DisplayContent also
+        // sends it as its own vote, above the peak refresh rate setting but below battery saver
+        // and thermal limits.
         final float appRefreshRate = getAppRefreshRateOverride(w);
         if (appRefreshRate > 0) {
             return appRefreshRate;

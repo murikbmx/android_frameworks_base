@@ -39,6 +39,7 @@ import kotlinx.coroutines.launch
  * The weather of the Weather app (org.los.weather) on the lock screen. Next to the small clock:
  * the city, the icon with the temperature and the condition. With the large clock there is no
  * room beside it, so a single row "city icon temperature" goes on the date line, at its end.
+ * Optionally a line with sunrise, sunset and the moon under the condition (small clock only).
  * Tap for the forecast.
  */
 class LockscreenWeatherSection
@@ -50,11 +51,13 @@ constructor(
     @Background private val bgHandler: Handler,
     private val keyguardInteractor: KeyguardInteractor,
     private val keyguardClockViewModel: KeyguardClockViewModel,
+    private val keyguardSmartspaceViewModel: KeyguardSmartspaceViewModel,
 ) : KeyguardSection() {
     private var root: View? = null
     private var disposableHandle: DisposableHandle? = null
     private var hasWeather = false
     private var largeClock = false
+    private var hasAstro = false
 
     private val observer =
         object : ContentObserver(bgHandler) {
@@ -112,6 +115,8 @@ constructor(
         var temp: String? = null
         var condition: String? = null
         var icon: android.graphics.Bitmap? = null
+        var astro: String? = null
+        var moon: android.graphics.Bitmap? = null
         try {
             context.contentResolver.query(URI, null, null, null, null)?.use { c ->
                 if (c.moveToFirst() && c.getInt(c.getColumnIndexOrThrow("enabled")) == 1) {
@@ -123,6 +128,13 @@ constructor(
                     condition = c.getString(c.getColumnIndexOrThrow("condition"))
                     c.getBlob(c.getColumnIndexOrThrow("icon"))?.let {
                         icon = BitmapFactory.decodeByteArray(it, 0, it.size)
+                    }
+                    // older Weather apps don't have these columns
+                    val ai = c.getColumnIndex("astro")
+                    if (ai >= 0) astro = c.getString(ai)
+                    val mi = c.getColumnIndex("moon_icon")
+                    if (mi >= 0) {
+                        c.getBlob(mi)?.let { moon = BitmapFactory.decodeByteArray(it, 0, it.size) }
                     }
                 }
             }
@@ -143,8 +155,14 @@ constructor(
                 visibility = if (condition.isNullOrEmpty()) View.GONE else View.VISIBLE
             }
             view.findViewById<ImageView>(R.id.keyguard_weather_icon).setImageBitmap(icon)
+            hasAstro = !astro.isNullOrEmpty()
+            view.findViewById<TextView>(R.id.keyguard_weather_astro_text).text = astro
+            view.findViewById<ImageView>(R.id.keyguard_weather_moon).apply {
+                setImageBitmap(moon)
+                visibility = if (moon == null) View.GONE else View.VISIBLE
+            }
             view.findViewById<View>(R.id.keyguard_weather_content).contentDescription =
-                listOfNotNull(city, temp, condition).joinToString(", ")
+                listOfNotNull(city, temp, condition, astro).joinToString(", ")
             updateVisibility()
         }
     }
@@ -176,11 +194,17 @@ constructor(
         view.findViewById<View>(R.id.keyguard_weather_condition).visibility =
             if (largeClock || view.findViewById<TextView>(R.id.keyguard_weather_condition)
                     .text.isNullOrEmpty()) View.GONE else View.VISIBLE
+        view.findViewById<View>(R.id.keyguard_weather_astro).visibility =
+            if (hasAstro && !largeClock) View.VISIBLE else View.GONE
         content.visibility = if (hasWeather) View.VISIBLE else View.GONE
     }
 
     override fun applyConstraints(constraintSet: ConstraintSet) {
         val margin = context.resources.getDimensionPixelSize(R.dimen.keyguard_weather_margin)
+        // split shade (tablets in landscape): the clock and the date only take the left half
+        val end =
+            if (keyguardSmartspaceViewModel.isFullWidthShade.value) ConstraintSet.PARENT_ID
+            else R.id.split_shade_guideline
         constraintSet.apply {
             constrainWidth(R.id.keyguard_weather, ConstraintSet.WRAP_CONTENT)
             constrainHeight(R.id.keyguard_weather, ConstraintSet.WRAP_CONTENT)
@@ -193,7 +217,7 @@ constructor(
                 connect(
                     R.id.keyguard_weather,
                     ConstraintSet.END,
-                    ConstraintSet.PARENT_ID,
+                    end,
                     ConstraintSet.END,
                     KeyguardSmartspaceViewModel.getDateWeatherStartMargin(context),
                 )
@@ -218,11 +242,11 @@ constructor(
                 ConstraintSet.END,
                 margin,
             )
-            // long city names get cut at the screen edge
+            // long city names get cut at the screen edge (split shade: at the notifications)
             connect(
                 R.id.keyguard_weather,
                 ConstraintSet.END,
-                ConstraintSet.PARENT_ID,
+                end,
                 ConstraintSet.END,
                 margin,
             )

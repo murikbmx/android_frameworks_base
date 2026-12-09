@@ -59,6 +59,7 @@ public class KeyguardIndicationTextView extends DoubleShadowTextView {
     private KeyguardIndication mKeyguardIndicationInfo;
 
     private Animator mLastAnimator;
+    private boolean mFadingOut;
 
     public KeyguardIndicationTextView(Context context) {
         super(context);
@@ -161,17 +162,38 @@ public class KeyguardIndicationTextView extends DoubleShadowTextView {
             mLastAnimator = animator;
             animator.start();
         } else {
+            // Cancel first: cancelling a fade-out sets alpha 0, which must not win over the
+            // alpha set below.
+            if (mLastAnimator != null) {
+                mLastAnimator.cancel();
+                mLastAnimator = null;
+            }
             setAlpha(1f);
             setTranslationY(0f);
             setNextIndication();
             if (onAnimationEndCallback != null) {
                 onAnimationEndCallback.run();
             }
-            if (mLastAnimator != null) {
-                mLastAnimator.cancel();
-                mLastAnimator = null;
-            }
         }
+    }
+
+    /**
+     * Replaces the text that is shown, or about to be shown, without starting a new animation.
+     * A running switch animation is left alone so the view still fades in: cancelling it from
+     * the fade-out stage would leave the view at alpha 0.
+     */
+    public void updateIndicationInPlace(CharSequence text, KeyguardIndication indication) {
+        if (mLastAnimator == null || !mLastAnimator.isRunning()) {
+            switchIndication(text, indication, false /* animate */, null);
+            return;
+        }
+        mMessage = text;
+        mKeyguardIndicationInfo = indication;
+        if (!mFadingOut) {
+            // Already fading in: the old text is on screen, swap it now.
+            setNextIndication();
+        }
+        // Still fading out: the fade-out end applies mMessage.
     }
 
     /**
@@ -194,8 +216,14 @@ public class KeyguardIndicationTextView extends DoubleShadowTextView {
         fadeOut.addListener(new AnimatorListenerAdapter() {
             private boolean mCancelled = false;
             @Override
+            public void onAnimationStart(Animator animator) {
+                mFadingOut = true;
+            }
+
+            @Override
             public void onAnimationEnd(Animator animator) {
                 super.onAnimationEnd(animator);
+                mFadingOut = false;
                 if (!mCancelled) {
                     setNextIndication();
                 }
@@ -206,6 +234,7 @@ public class KeyguardIndicationTextView extends DoubleShadowTextView {
             public void onAnimationCancel(Animator animator) {
                 super.onAnimationCancel(animator);
                 mCancelled = true;
+                mFadingOut = false;
                 setAlpha(0);
             }
         });

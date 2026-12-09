@@ -1213,6 +1213,13 @@ class DisplayContent extends RootDisplayArea implements WindowManagerPolicy.Disp
                     mTmpApplySurfaceChangesTransactionState.preferredMaxRefreshRate =
                             preferredMaxRefreshRate;
                 }
+
+                final float userAppRefreshRate = refreshRatePolicy.getAppRefreshRateOverride(w);
+                if (mTmpApplySurfaceChangesTransactionState.userAppRefreshRate == 0
+                        && userAppRefreshRate != 0) {
+                    mTmpApplySurfaceChangesTransactionState.userAppRefreshRate =
+                            userAppRefreshRate;
+                }
             }
         }
 
@@ -5647,6 +5654,8 @@ class DisplayContent extends RootDisplayArea implements WindowManagerPolicy.Disp
                     mTmpApplySurfaceChangesTransactionState.preferMinimalPostProcessing,
                     mTmpApplySurfaceChangesTransactionState.disableHdrConversion,
                     true /* inTraversal, must call performTraversalInTrans... below */);
+            mWmService.mDisplayManagerInternal.setUserAppRefreshRate(mDisplayId,
+                    mTmpApplySurfaceChangesTransactionState.userAppRefreshRate);
         }
         // If the display now has content, or no longer has content, update recording.
         updateRecording();
@@ -5805,6 +5814,7 @@ class DisplayContent extends RootDisplayArea implements WindowManagerPolicy.Disp
         public int preferredModeId;
         public float preferredMinRefreshRate;
         public float preferredMaxRefreshRate;
+        public float userAppRefreshRate;
         public boolean disableHdrConversion;
 
         void reset() {
@@ -5816,6 +5826,7 @@ class DisplayContent extends RootDisplayArea implements WindowManagerPolicy.Disp
             preferredModeId = 0;
             preferredMinRefreshRate = 0;
             preferredMaxRefreshRate = 0;
+            userAppRefreshRate = 0;
             disableHdrConversion = false;
         }
     }

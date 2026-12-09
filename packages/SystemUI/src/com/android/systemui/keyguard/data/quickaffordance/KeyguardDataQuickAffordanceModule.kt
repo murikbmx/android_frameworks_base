@@ -33,6 +33,8 @@ interface KeyguardDataQuickAffordanceModule {
         @Provides
         @ElementsIntoSet
         fun quickAffordanceConfigs(
+            appShortcut1: AppShortcut1QuickAffordanceConfig,
+            appShortcut2: AppShortcut2QuickAffordanceConfig,
             camera: CameraQuickAffordanceConfig,
             doNotDisturb: DoNotDisturbQuickAffordanceConfig,
             flashlight: FlashlightQuickAffordanceConfig,
@@ -43,6 +45,8 @@ interface KeyguardDataQuickAffordanceModule {
             videoCamera: VideoCameraQuickAffordanceConfig,
         ): Set<KeyguardQuickAffordanceConfig> {
             return setOf(
+                appShortcut1,
+                appShortcut2,
                 camera,
                 doNotDisturb,
                 flashlight,

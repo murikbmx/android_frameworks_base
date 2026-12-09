@@ -5,4 +5,9 @@
 -->
 <resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <string name="face_unlock_recognizing">Распознавание лица…</string>
+
+    <string name="keyguard_app_shortcut_add">Добавить приложение</string>
+    <string name="keyguard_app_shortcut_picker_title">Выберите приложение</string>
+    <string name="keyguard_app_shortcut_open_app">Открыть приложение</string>
+    <string name="keyguard_app_shortcut_remove">Убрать</string>
 </resources>
