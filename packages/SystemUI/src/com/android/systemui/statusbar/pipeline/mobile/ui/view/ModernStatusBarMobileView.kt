@@ -31,6 +31,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import com.android.keyguard.AlphaOptimizedLinearLayout
+import com.android.settingslib.mobile.TelephonyIcons
 import com.android.systemui.kairos.KairosNetwork
 import com.android.systemui.kairos.buildSpec
 import com.android.systemui.res.R
@@ -98,6 +99,34 @@ class ModernStatusBarMobileView(context: Context, attrs: AttributeSet?) :
     private var rowTypeContainerLayoutParams: LinearLayout.LayoutParams? = null
     private var rowTypeHeight = 0
 
+    // Whether the RAT indicator is drawn over the triangle, and which icon it currently shows
+    private var typeOverlay = false
+    private var networkTypeIconRes: Int? = null
+
+    /** Called by the binder whenever the RAT indicator icon changes. */
+    fun setNetworkTypeIconRes(resId: Int?) {
+        networkTypeIconRes = resId
+        applyNetworkTypeScale()
+    }
+
+    /**
+     * Over the triangle the single-letter indicators (E, H, H+) are hard to see at the size that
+     * suits LTE, so draw them larger, growing upwards from the shared baseline.
+     */
+    private fun applyNetworkTypeScale() {
+        val typeView = requireViewById<ImageView>(R.id.mobile_type)
+        val scale =
+            if (typeOverlay && networkTypeIconRes in SINGLE_LETTER_TYPE_ICONS) {
+                SINGLE_LETTER_TYPE_SCALE
+            } else {
+                1f
+            }
+        typeView.pivotX = 0f
+        typeView.pivotY = typeView.layoutParams.height.toFloat()
+        typeView.scaleX = (if (typeOverlay) 1.1f else 1f) * scale
+        typeView.scaleY = scale
+    }
+
     private val networkTypeOverlayObserver =
         object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean) {
@@ -147,6 +176,7 @@ class ModernStatusBarMobileView(context: Context, attrs: AttributeSet?) :
                 UserHandle.USER_CURRENT,
             ) == 1
 
+        typeOverlay = overlay
         (container.parent as ViewGroup).removeView(container)
         if (overlay) {
             val size = res.getDimensionPixelSize(R.dimen.status_bar_mobile_type_overlay_size)
@@ -159,18 +189,33 @@ class ModernStatusBarMobileView(context: Context, attrs: AttributeSet?) :
                 ),
             )
             typeView.layoutParams.height = size
+            // Shrink labels too wide to stay within the signal icon, keeping their bottom where
+            // the other labels have it.
+            typeView.maxWidth =
+                res.getDimensionPixelSize(R.dimen.status_bar_mobile_type_overlay_max_width)
+            typeView.scaleType = ImageView.ScaleType.FIT_END
             // Lift the indicator above the bars so its last letter doesn't merge with them. The
             // group is as tall as the status bar, so there is room above the signal frame.
             container.translationY =
                 -res.getDimensionPixelSize(R.dimen.status_bar_mobile_type_overlay_offset).toFloat()
-            // Stretch the indicator a bit horizontally so it reads better at this size.
-            typeView.pivotX = 0f
-            typeView.scaleX = 1.1f
+            // The indicator is stretched and the single-letter ones enlarged past the container,
+            // see applyNetworkTypeScale.
+            container.clipChildren = false
             signalFrame.clipChildren = false
             group.clipChildren = false
+            // This view and the icon containers above it (statusIcons, system_icons) are only as
+            // tall as the icons, so let the lifted indicator draw past them as well.
+            var ancestor: Any? = this
+            for (level in 0 until 3) {
+                val viewGroup = ancestor as? ViewGroup ?: break
+                viewGroup.clipChildren = false
+                viewGroup.clipToPadding = false
+                ancestor = viewGroup.parent
+            }
         } else {
             container.translationY = 0f
-            typeView.scaleX = 1f
+            typeView.maxWidth = Int.MAX_VALUE
+            typeView.scaleType = ImageView.ScaleType.FIT_CENTER
             val lp = LinearLayout.LayoutParams(rowTypeContainerLayoutParams!!)
             var typeHeight = rowTypeHeight
             if (NewStatusBarIcons.isEnabled) {
@@ -189,10 +234,15 @@ class ModernStatusBarMobileView(context: Context, attrs: AttributeSet?) :
             )
             typeView.layoutParams.height = typeHeight
         }
+        applyNetworkTypeScale()
         typeView.requestLayout()
     }
 
     companion object {
+        /** RAT indicators enlarged over the triangle, see [applyNetworkTypeScale]. */
+        private val SINGLE_LETTER_TYPE_ICONS =
+            setOf(TelephonyIcons.ICON_E, TelephonyIcons.ICON_H, TelephonyIcons.ICON_H_PLUS)
+        private const val SINGLE_LETTER_TYPE_SCALE = 1.3f
 
         /**
          * Inflates a new instance of [ModernStatusBarMobileView], binds it to [viewModel], and
