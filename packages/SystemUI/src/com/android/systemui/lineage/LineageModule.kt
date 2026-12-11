@@ -28,6 +28,7 @@ import com.android.systemui.lineage.mediaart.MediaArtController
 import com.android.systemui.lineage.sidebar.SidebarController
 import com.android.systemui.lineage.visualizer.VisualizerController
 import com.android.systemui.qs.tiles.CaffeineTile
+import com.android.systemui.qs.tiles.ChargingSpeedTile
 import com.android.systemui.qs.tiles.HeadsUpTile
 import com.android.systemui.qs.tiles.PowerShareTile
 import com.android.systemui.qs.tiles.ProfilesTile
@@ -89,6 +90,12 @@ interface LineageModule {
     @StringKey(CaffeineTile.TILE_SPEC)
     fun bindCaffeineTile(caffeineTile: CaffeineTile): QSTileImpl<*>
 
+    /** Inject ChargingSpeedTile into tileMap in QSModule */
+    @Binds
+    @IntoMap
+    @StringKey(ChargingSpeedTile.TILE_SPEC)
+    fun bindChargingSpeedTile(chargingSpeedTile: ChargingSpeedTile): QSTileImpl<*>
+
     /** Inject HeadsUpTile into tileMap in QSModule */
     @Binds
     @IntoMap
@@ -135,6 +142,7 @@ interface LineageModule {
         const val AMBIENT_DISPLAY_TILE_SPEC = "ambient_display"
         const val AOD_TILE_SPEC = "aod"
         const val CAFFEINE_TILE_SPEC = "caffeine"
+        const val CHARGING_SPEED_TILE_SPEC = "charging_speed"
         const val HEADS_UP_TILE_SPEC = "heads_up"
         const val POWERSHARE_TILE_SPEC = "powershare"
         const val PROFILES_TILE_SPEC = "profiles"
@@ -186,6 +194,21 @@ interface LineageModule {
                     ),
                 instanceId = uiEventLogger.getNewInstanceId(),
                 category = TileCategory.DISPLAY,
+            )
+
+        @Provides
+        @IntoMap
+        @StringKey(CHARGING_SPEED_TILE_SPEC)
+        fun provideChargingSpeedTileConfig(uiEventLogger: QsEventLogger): QSTileConfig =
+            QSTileConfig(
+                tileSpec = TileSpec.create(CHARGING_SPEED_TILE_SPEC),
+                uiConfig =
+                    QSTileUIConfig.Resource(
+                        iconRes = R.drawable.ic_qs_charging_speed,
+                        labelRes = R.string.quick_settings_charging_speed_label
+                    ),
+                instanceId = uiEventLogger.getNewInstanceId(),
+                category = TileCategory.UTILITIES,
             )
 
         @Provides

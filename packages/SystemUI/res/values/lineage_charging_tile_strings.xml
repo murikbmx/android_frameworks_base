@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: The LineageOS Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <!-- Charging speed tile: slow charging (5V) at a chosen input current, or fast charging -->
+    <string name="quick_settings_charging_speed_label">Charging</string>
+    <!-- Slow charging at an input current, e.g. "5 V · 1.5 A" -->
+    <string name="quick_settings_charging_speed_slow">5 V · <xliff:g id="current" example="1.5">%1$s</xliff:g> A</string>
+    <!-- Input current drawn in the tile icon, e.g. "1.5" + "A" -->
+    <string name="quick_settings_charging_speed_unit">A</string>
+    <string name="quick_settings_charging_speed_fast">Fast charging</string>
+    <string name="quick_settings_charging_speed_slow_plain">Slow charging</string>
+</resources>
