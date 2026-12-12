@@ -16,13 +16,14 @@
 
 package com.android.systemui.lineage
 
+import com.android.systemui.CoreStartable
+import com.android.systemui.accessories.AccessoryPopupStartable
 import com.android.systemui.qs.QsEventLogger
 import com.android.systemui.qs.pipeline.shared.TileSpec
 import com.android.systemui.qs.shared.model.TileCategory
 import com.android.systemui.qs.tileimpl.QSTileImpl
 import com.android.systemui.qs.tiles.AmbientDisplayTile
 import com.android.systemui.qs.tiles.AODTile
-import com.android.systemui.CoreStartable
 import com.android.systemui.lineage.batteryring.BatteryRingController
 import com.android.systemui.lineage.mediaart.MediaArtController
 import com.android.systemui.lineage.sidebar.SidebarController
@@ -71,6 +72,12 @@ interface LineageModule {
     @IntoMap
     @ClassKey(MediaArtController::class)
     fun bindMediaArtController(controller: MediaArtController): CoreStartable
+
+    /** Inject AccessoryPopupStartable into the CoreStartable map */
+    @Binds
+    @IntoMap
+    @ClassKey(AccessoryPopupStartable::class)
+    fun bindAccessoryPopupStartable(startable: AccessoryPopupStartable): CoreStartable
 
     /** Inject AmbientDisplayTile into tileMap in QSModule */
     @Binds
