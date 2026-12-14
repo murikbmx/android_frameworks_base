@@ -30,6 +30,17 @@ interface InstallActionListener {
     fun sendUnknownAppsIntent(sourcePackageName: String)
 
     /**
+     * Continue an install from a source without the "install unknown apps" permission, without
+     * granting it.
+     */
+    fun onSourceAllowOnce()
+
+    /**
+     * Grant the "install unknown apps" permission to the source and continue the install.
+     */
+    fun onSourceAllowAlways(sourcePackageName: String)
+
+    /**
      * Method to handle a negative response from the user.
      */
     fun onNegativeResponse(stageCode: Int)

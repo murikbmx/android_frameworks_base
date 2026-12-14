@@ -356,6 +356,22 @@ class InstallLaunch : FragmentActivity(), InstallActionListener {
         installViewModel!!.onRetryVerificationUserResponse()
     }
 
+    @RequiresApi(Build.VERSION_CODES_FULL.BAKLAVA_1)
+    override fun onSourceAllowOnce() {
+        if (localLogv) {
+            Log.d(LOG_TAG, "Install from the unknown source allowed once")
+        }
+        installViewModel!!.forcedSkipSourceCheck()
+    }
+
+    @RequiresApi(Build.VERSION_CODES_FULL.BAKLAVA_1)
+    override fun onSourceAllowAlways(sourcePackageName: String) {
+        if (localLogv) {
+            Log.d(LOG_TAG, "Install from $sourcePackageName always allowed")
+        }
+        installViewModel!!.allowSourceAndContinue()
+    }
+
     override fun sendUnknownAppsIntent(sourcePackageName: String) {
         if (localLogv) {
             Log.d(LOG_TAG, "Launching unknown-apps settings intent for $sourcePackageName")
