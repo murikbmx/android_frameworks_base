@@ -53,6 +53,17 @@ interface TogglePermissionAppListModel<T : AppRecord> {
     val enhancedConfirmationKey: String?
         get() = null
 
+    /**
+     * If both this and [deniedOptionTitleResId] are set, the App Info page shows two radio
+     * buttons instead of a switch while the permission is not restricted.
+     */
+    val allowedOptionTitleResId: Int?
+        get() = null
+
+    /** The radio button for the not allowed state, see [allowedOptionTitleResId]. */
+    val deniedOptionTitleResId: Int?
+        get() = null
+
     /** Whether the App List page shows the system apps initially. */
     val showSystemAppsInitially: Boolean
         get() = false

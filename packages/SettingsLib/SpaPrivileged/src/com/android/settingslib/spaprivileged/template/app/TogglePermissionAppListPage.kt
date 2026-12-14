@@ -168,8 +168,10 @@ internal class TogglePermissionInternalAppListModel<T : AppRecord>(
     }
 
     private fun getSummaryIfNoRestricted(allowed: Boolean?): String = when (allowed) {
-        true -> context.getString(R.string.app_permission_summary_allowed)
-        false -> context.getString(R.string.app_permission_summary_not_allowed)
+        true -> context.getString(
+            listModel.allowedOptionTitleResId ?: R.string.app_permission_summary_allowed)
+        false -> context.getString(
+            listModel.deniedOptionTitleResId ?: R.string.app_permission_summary_not_allowed)
         null -> context.getPlaceholder()
     }
 

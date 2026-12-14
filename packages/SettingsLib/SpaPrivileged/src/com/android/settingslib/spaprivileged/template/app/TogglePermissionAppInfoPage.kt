@@ -20,8 +20,10 @@ import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.IntState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.core.os.bundleOf
@@ -33,8 +35,11 @@ import com.android.settingslib.spa.framework.common.SettingsEntryBuilder
 import com.android.settingslib.spa.framework.common.SettingsPage
 import com.android.settingslib.spa.framework.common.SettingsPageProvider
 import com.android.settingslib.spa.framework.compose.navigator
+import com.android.settingslib.spa.widget.preference.ListPreferenceModel
+import com.android.settingslib.spa.widget.preference.ListPreferenceOption
 import com.android.settingslib.spa.widget.preference.Preference
 import com.android.settingslib.spa.widget.preference.PreferenceModel
+import com.android.settingslib.spa.widget.preference.RadioPreferences
 import com.android.settingslib.spa.widget.preference.SwitchPreferenceModel
 import com.android.settingslib.spa.widget.ui.AnnotatedText
 import com.android.settingslib.spa.widget.ui.Category
@@ -42,8 +47,10 @@ import com.android.settingslib.spaprivileged.model.app.AppRecord
 import com.android.settingslib.spaprivileged.model.app.IPackageManagers
 import com.android.settingslib.spaprivileged.model.app.PackageManagers
 import com.android.settingslib.spaprivileged.model.app.toRoute
+import com.android.settingslib.spaprivileged.model.enterprise.NoRestricted
 import com.android.settingslib.spaprivileged.model.enterprise.RestrictionsProviderFactory
 import com.android.settingslib.spaprivileged.model.enterprise.RestrictionsProviderImpl
+import com.android.settingslib.spaprivileged.model.enterprise.rememberRestrictedMode
 import com.android.settingslib.spaprivileged.template.preference.RestrictedSwitchPreference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flow
@@ -154,10 +161,33 @@ internal fun <T : AppRecord> TogglePermissionAppListModel<T>.TogglePermissionApp
             override val changeable = { isChangeable }
             override val onCheckedChange: (Boolean) -> Unit = { setAllowed(record, it) }
         }
+        val restrictions = getRestrictions(userId, packageName, isAllowed())
+        val allowedOptionTitleResId = allowedOptionTitleResId
+        val deniedOptionTitleResId = deniedOptionTitleResId
+        if (allowedOptionTitleResId != null && deniedOptionTitleResId != null) {
+            val restrictedMode by restrictionsProviderFactory.rememberRestrictedMode(restrictions)
+            when (restrictedMode) {
+                // Not known yet, show nothing rather than a switch that turns into radio buttons
+                null -> return@AppInfoPage
+                NoRestricted -> {
+                    TogglePermissionRadioPreferences(
+                        title = switchModel.title,
+                        allowedText = stringResource(allowedOptionTitleResId),
+                        deniedText = stringResource(deniedOptionTitleResId),
+                        isAllowed = isAllowed,
+                        changeable = { isChangeable },
+                        onAllowedChange = { setAllowed(record, it) },
+                    )
+                    return@AppInfoPage
+                }
+                // Restricted by admin or by enhanced confirmation: the switch handles it
+                else -> {}
+            }
+        }
         Category {
             RestrictedSwitchPreference(
                 model = switchModel,
-                restrictions = getRestrictions(userId, packageName, isAllowed()),
+                restrictions = restrictions,
                 ifBlockedByAdminOverrideCheckedValueTo =
                     switchifBlockedByAdminOverrideCheckedValueTo,
                 restrictionsProviderFactory = restrictionsProviderFactory,
@@ -165,6 +195,43 @@ internal fun <T : AppRecord> TogglePermissionAppListModel<T>.TogglePermissionApp
         }
     }
 }
+
+@Composable
+private fun TogglePermissionRadioPreferences(
+    title: String,
+    allowedText: String,
+    deniedText: String,
+    isAllowed: () -> Boolean?,
+    changeable: () -> Boolean,
+    onAllowedChange: (Boolean) -> Unit,
+) {
+    val currentId = when (isAllowed()) {
+        true -> OPTION_ALLOWED
+        false -> OPTION_DENIED
+        null -> -1
+    }
+    val currentIdState = rememberUpdatedState(currentId)
+    RadioPreferences(
+        object : ListPreferenceModel {
+            override val title = title
+            override val options = listOf(
+                ListPreferenceOption(id = OPTION_ALLOWED, text = allowedText),
+                ListPreferenceOption(id = OPTION_DENIED, text = deniedText),
+            )
+            override val selectedId = object : IntState {
+                override val intValue: Int
+                    get() = currentIdState.value
+            }
+            override val enabled = changeable
+            override val onIdSelected: (Int) -> Unit = { id ->
+                if (id != currentIdState.value) onAllowedChange(id == OPTION_ALLOWED)
+            }
+        }
+    )
+}
+
+private const val OPTION_ALLOWED = 1
+private const val OPTION_DENIED = 0
 
 @Composable
 private fun <T : AppRecord> TogglePermissionAppListModel<T>.rememberRecord(app: ApplicationInfo) =
