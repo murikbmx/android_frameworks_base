@@ -1005,12 +1005,28 @@ class InstallRepository(private val context: Context) : EventResultPersister.Eve
             }
 
             else -> {
-                // AppOpsManager again returned a MODE_ERRORED or MODE_DEFAULT op code. This was
-                // unexpected while reattempting the install. Let's abort it.
-                Log.e(LOG_TAG, "AppOp still not granted.")
-                InstallAborted(ABORT_REASON_INTERNAL_ERROR)
+                // AppOpsManager again returned a MODE_ERRORED or MODE_DEFAULT op code: the user
+                // came back from Settings without granting it. Ask again.
+                Log.i(LOG_TAG, "AppOp still not granted.")
+                unknownSourceStage
             }
         }
+    }
+
+    /**
+     * Grants the "install unknown apps" permission to the source and continues the install.
+     */
+    fun allowSourceAndContinue(): InstallStage? {
+        if (!this::appOpRequestInfo.isInitialized || appOpRequestInfo.originatingPackage == null) {
+            Log.e(LOG_TAG, "appOpRequestInfo not initialized")
+            return InstallAborted(ABORT_REASON_INTERNAL_ERROR)
+        }
+        val appOpStr = AppOpsManager.permissionToOp(Manifest.permission.REQUEST_INSTALL_PACKAGES)
+        appOpsManager!!.setMode(
+            appOpStr!!, appOpRequestInfo.originatingUid, appOpRequestInfo.originatingPackage,
+            AppOpsManager.MODE_ALLOWED
+        )
+        return requestUserConfirmation(/* forceSourceCheck= */ true)
     }
 
     private fun handleUnknownSources(requestInfo: AppOpRequestInfo): InstallStage {

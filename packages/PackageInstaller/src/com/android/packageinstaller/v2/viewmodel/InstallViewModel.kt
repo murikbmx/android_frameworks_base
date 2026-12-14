@@ -145,6 +145,13 @@ class InstallViewModel(application: Application, val repository: InstallReposito
         }
     }
 
+    fun allowSourceAndContinue() {
+        val stage = repository.allowSourceAndContinue()
+        if (stage != null) {
+            updateInstallStage(stage)
+        }
+    }
+
     fun cleanupInstall() {
         repository.cleanupInstall()
     }

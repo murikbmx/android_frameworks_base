@@ -28,6 +28,34 @@
         android:layout_height="wrap_content"
         android:orientation="vertical">
 
+        <!-- Centered icon and title for an install source without the permission -->
+        <LinearLayout
+            android:id="@+id/source_header"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingTop="8dp"
+            android:paddingBottom="0dp"
+            android:visibility="gone">
+
+            <ImageView
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_source_install_apps"
+                android:tint="@color/primaryColor" />
+
+            <TextView
+                android:id="@+id/source_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:accessibilityHeading="true"
+                android:gravity="center"
+                android:textAppearance="?attr/textAppearanceInstallerTitle" />
+        </LinearLayout>
+
         <include layout="@layout/app_snippet_layout" />
 
         <com.google.android.material.progressindicator.LinearProgressIndicator
@@ -110,6 +138,41 @@
                 android:textColor="@color/primaryColor"
                 style="?attr/textAppearanceInstallerCustomMessage"/>
 
+        </LinearLayout>
+        <!-- Choices for an install source without the "install unknown apps" permission -->
+        <LinearLayout
+            android:id="@+id/source_choice_buttons"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="@dimen/alert_dialog_inner_padding"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/source_allow_once_button"
+                style="@style/Widget.PackageInstaller.Material.Button.Colored"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="0dp"
+                android:text="@string/button_source_allow_once" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/source_allow_always_button"
+                style="@style/Widget.PackageInstaller.Material.Button.Colored"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="0dp"
+                android:layout_marginTop="4dp"
+                android:text="@string/button_source_allow_always" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/source_deny_button"
+                style="@style/Widget.PackageInstaller.Material.Button.Colored"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="0dp"
+                android:layout_marginTop="4dp"
+                android:text="@string/button_source_deny" />
         </LinearLayout>
     </LinearLayout>
 

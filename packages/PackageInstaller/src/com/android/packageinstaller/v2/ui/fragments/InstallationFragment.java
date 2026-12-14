@@ -31,6 +31,11 @@ import android.graphics.Typeface;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.Html;
+import android.text.Layout;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.TextUtils;
+import android.text.style.ClickableSpan;
 import android.text.method.LinkMovementMethod;
 import android.util.Log;
 import android.view.View;
@@ -83,6 +88,14 @@ public class InstallationFragment extends DialogFragment {
     private View mMoreDetailsExpandedLayout = null;
     private boolean mIsMoreDetailsExpanded = false;
     private View mButtonPanel = null;
+    private View mSourceChoiceButtons = null;
+    private View mSourceHeader = null;
+    private TextView mSourceTitleTextView = null;
+    private int mDefaultHyphenationFrequency;
+    private android.content.res.ColorStateList mDefaultLinkTextColors;
+    private Button mSourceAllowOnceButton = null;
+    private Button mSourceAllowAlwaysButton = null;
+    private Button mSourceDenyButton = null;
 
     private TextView mInstallWithoutVerifyingTextView = null;
     private TextView mMoreDetailsExpandedTextView = null;
@@ -117,6 +130,14 @@ public class InstallationFragment extends DialogFragment {
         mInstallWithoutVerifyingTextView = dialogView.requireViewById(
                 R.id.install_without_verifying_text);
         mMoreDetailsExpandedTextView = dialogView.requireViewById(R.id.more_details_expanded_text);
+        mSourceChoiceButtons = dialogView.requireViewById(R.id.source_choice_buttons);
+        mSourceHeader = dialogView.requireViewById(R.id.source_header);
+        mSourceTitleTextView = dialogView.requireViewById(R.id.source_title);
+        mDefaultHyphenationFrequency = mCustomMessageTextView.getHyphenationFrequency();
+        mDefaultLinkTextColors = mCustomMessageTextView.getLinkTextColors();
+        mSourceAllowOnceButton = dialogView.requireViewById(R.id.source_allow_once_button);
+        mSourceAllowAlwaysButton = dialogView.requireViewById(R.id.source_allow_always_button);
+        mSourceDenyButton = dialogView.requireViewById(R.id.source_deny_button);
 
         String title = getString(R.string.title_install_staging);
         mDialog = UiUtil.getAlertDialog(requireContext(), title, dialogView,
@@ -158,6 +179,10 @@ public class InstallationFragment extends DialogFragment {
         if (button != null && button.isClickable()) {
             button.setEnabled(false);
         }
+        if (mSourceAllowOnceButton != null) {
+            mSourceAllowOnceButton.setEnabled(false);
+            mSourceAllowAlwaysButton.setEnabled(false);
+        }
     }
 
     @Override
@@ -166,6 +191,10 @@ public class InstallationFragment extends DialogFragment {
         Button button = UiUtil.getAlertDialogPositiveButton(mDialog);
         if (button != null) {
             button.setEnabled(true);
+        }
+        if (mSourceAllowOnceButton != null) {
+            mSourceAllowOnceButton.setEnabled(true);
+            mSourceAllowAlwaysButton.setEnabled(true);
         }
     }
 
@@ -212,6 +241,13 @@ public class InstallationFragment extends DialogFragment {
 
         // Reset the movement method to avoid unexpected issue
         mCustomMessageTextView.setMovementMethod(null);
+
+        // The source choice buttons replace the dialog buttons only for an unknown source
+        mSourceChoiceButtons.setVisibility(View.GONE);
+        mSourceHeader.setVisibility(View.GONE);
+        mButtonPanel.setVisibility(View.VISIBLE);
+        mCustomMessageTextView.setLinkTextColor(mDefaultLinkTextColors);
+        mCustomMessageTextView.setHyphenationFrequency(mDefaultHyphenationFrequency);
 
         switch (installStage.getStageCode()) {
             case InstallStage.STAGE_ABORTED -> {
@@ -518,46 +554,70 @@ public class InstallationFragment extends DialogFragment {
         mIndeterminateProgressBar.setVisibility(View.GONE);
         mProgressBar.setVisibility(View.GONE);
 
-        mAppSnippet.setVisibility(View.VISIBLE);
+        // The source app is named in the title, like the runtime permission dialogs
+        mAppSnippet.setVisibility(View.GONE);
         mCustomMessageTextView.setVisibility(View.VISIBLE);
 
-        // Set the app icon and label
-        mAppIcon.setImageDrawable(installStage.getAppIcon());
-        mAppLabelTextView.setText(installStage.getAppLabel());
+        final String sourcePackageName = installStage.getUnknownSourcePackageName();
+        final CharSequence appLabel = installStage.getAppLabel();
+        // Centered icon and title above the message replace the dialog title
+        mTitleTemplate = dialog.findViewById(UiUtil.getAlertDialogTitleTemplateId(requireContext()));
+        if (mTitleTemplate != null) {
+            mTitleTemplate.setVisibility(View.GONE);
+        }
+        mSourceHeader.setVisibility(View.VISIBLE);
+        mSourceTitleTextView.setText(TextUtils.expandTemplate(
+                getText(R.string.title_source_install_request),
+                appLabel != null ? appLabel : sourcePackageName));
 
-        // Set the title and the message
-        dialog.setTitle(R.string.title_unknown_source_blocked);
-        mCustomMessageTextView.setText(R.string.message_external_source_blocked);
+        // The message ends with a link to the "install unknown apps" settings of the source
+        final SpannableString link =
+                new SpannableString(getText(R.string.message_source_install_request_link));
+        link.setSpan(new ClickableSpan() {
+            @Override
+            public void onClick(@NonNull View widget) {
+                mInstallActionListener.sendUnknownAppsIntent(sourcePackageName);
+            }
+        }, 0, link.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        mCustomMessageTextView.setText(TextUtils.expandTemplate(
+                getText(R.string.message_source_install_request), link));
+        mCustomMessageTextView.setMovementMethod(LinkMovementMethod.getInstance());
+        // The link keeps the color of the message, it is only underlined
+        mCustomMessageTextView.setLinkTextColor(mCustomMessageTextView.getTextColors());
+        mCustomMessageTextView.setHyphenationFrequency(Layout.HYPHENATION_FREQUENCY_FULL);
 
-        // Set the button be a text button and set the listener
-        Button positiveButton = UiUtil.getAlertDialogPositiveButton(dialog);
+        // Three stacked buttons replace the dialog buttons
+        mButtonPanel.setVisibility(View.GONE);
+        final Button positiveButton = UiUtil.getAlertDialogPositiveButton(dialog);
         if (positiveButton != null) {
-            positiveButton.setVisibility(View.VISIBLE);
-            UiUtil.applyTextButtonStyle(requireContext(), positiveButton);
-            positiveButton.setText(R.string.external_sources_settings);
-            positiveButton.setFilterTouchesWhenObscured(true);
-            positiveButton.setOnClickListener(view -> {
-                // Set clickable of the button to false to avoid the user clicks it
-                // more than once quickly
-                view.setClickable(false);
-                mInstallActionListener.sendUnknownAppsIntent(
-                        installStage.getUnknownSourcePackageName());
-            });
+            positiveButton.setVisibility(View.GONE);
         }
-
-        // Set the button be a text button and set the listener
-        Button negativeButton = UiUtil.getAlertDialogNegativeButton(dialog);
+        final Button negativeButton = UiUtil.getAlertDialogNegativeButton(dialog);
         if (negativeButton != null) {
-            negativeButton.setVisibility(View.VISIBLE);
-            UiUtil.applyTextButtonStyle(requireContext(), negativeButton);
-            negativeButton.setText(R.string.button_cancel);
-            negativeButton.setOnClickListener(view -> {
-                // Set clickable of the button to false to avoid the user clicks it
-                // more than once quickly
-                view.setClickable(false);
-                mInstallActionListener.onNegativeResponse(installStage.getStageCode());
-            });
+            negativeButton.setVisibility(View.GONE);
         }
+        mSourceChoiceButtons.setVisibility(View.VISIBLE);
+
+        // Set clickable of a button to false to avoid the user clicks it more than once quickly
+        mSourceAllowOnceButton.setClickable(true);
+        mSourceAllowOnceButton.setFilterTouchesWhenObscured(true);
+        mSourceAllowOnceButton.setOnClickListener(view -> {
+            view.setClickable(false);
+            mInstallActionListener.onSourceAllowOnce();
+        });
+
+        mSourceAllowAlwaysButton.setClickable(true);
+        mSourceAllowAlwaysButton.setFilterTouchesWhenObscured(true);
+        mSourceAllowAlwaysButton.setOnClickListener(view -> {
+            view.setClickable(false);
+            mInstallActionListener.onSourceAllowAlways(sourcePackageName);
+        });
+
+        mSourceDenyButton.setClickable(true);
+        mSourceDenyButton.setOnClickListener(view -> {
+            view.setClickable(false);
+            mInstallActionListener.onNegativeResponse(installStage.getStageCode());
+        });
     }
 
     private void updateAnonymousSourceUI(Dialog dialog, InstallUserActionRequired installStage) {

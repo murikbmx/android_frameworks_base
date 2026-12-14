@@ -28,6 +28,34 @@
         android:layout_height="wrap_content"
         android:orientation="vertical">
 
+        <!-- Centered icon and title for an install source without the permission -->
+        <LinearLayout
+            android:id="@+id/source_header"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingTop="8dp"
+            android:paddingBottom="0dp"
+            android:visibility="gone">
+
+            <ImageView
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:importantForAccessibility="no"
+                android:src="@drawable/ic_source_install_apps"
+                android:tint="?android:attr/colorAccent" />
+
+            <TextView
+                android:id="@+id/source_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:accessibilityHeading="true"
+                android:gravity="center"
+                android:textAppearance="?android:attr/textAppearanceLarge" />
+        </LinearLayout>
+
         <include layout="@layout/app_snippet_layout" />
 
         <ProgressBar
@@ -116,6 +144,33 @@
 
         </LinearLayout>
 
+        <!-- Choices for an install source without the "install unknown apps" permission -->
+        <LinearLayout
+            android:id="@+id/source_choice_buttons"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:orientation="vertical"
+            android:visibility="gone">
+
+            <Button
+                android:id="@+id/source_allow_once_button"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/button_source_allow_once" />
+
+            <Button
+                android:id="@+id/source_allow_always_button"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/button_source_allow_always" />
+
+            <Button
+                android:id="@+id/source_deny_button"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/button_source_deny" />
+        </LinearLayout>
     </LinearLayout>
 
 </ScrollView>

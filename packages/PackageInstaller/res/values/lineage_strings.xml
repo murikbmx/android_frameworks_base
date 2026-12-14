@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: The LineageOS Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
+    <!-- Title of the dialog shown when an app without the "install unknown apps" permission starts an install. [CHAR LIMIT=NONE] -->
+    <string name="title_source_install_request">Allow <b><xliff:g id="app_name" example="Files">^1</xliff:g></b> to install apps?</string>
+    <!-- Message of the same dialog. The link opens the "install unknown apps" settings of the source. [CHAR LIMIT=NONE] -->
+    <string name="message_source_install_request">Installing apps from this source hasn’t been set up on your device. Allowing this source to install apps can put your device and data at risk. To change the permission, open <xliff:g id="settings_link" example="settings">^1</xliff:g>.</string>
+    <!-- Link text inside message_source_install_request. [CHAR LIMIT=30] -->
+    <string name="message_source_install_request_link">settings</string>
+    <!-- Button: install this time without granting the permission. [CHAR LIMIT=40] -->
+    <string name="button_source_allow_once">Only this time</string>
+    <!-- Button: grant the "install unknown apps" permission. [CHAR LIMIT=40] -->
+    <string name="button_source_allow_always">Always allow</string>
+    <!-- Button: cancel the install. [CHAR LIMIT=40] -->
+    <string name="button_source_deny">Deny</string>
+</resources>
