@@ -81,4 +81,11 @@
     <string name="keyguard_charging_details_voltage"><xliff:g id="voltage">%1$.1f</xliff:g> В</string>
     <string name="keyguard_charging_details_power"><xliff:g id="power">%1$.1f</xliff:g> Вт</string>
     <string name="keyguard_charging_details_temperature"><xliff:g id="temperature">%1$.1f</xliff:g> °C</string>
+    <string name="accessory_popup_connected">Подключено</string>
+    <string name="accessory_popup_charging">Заряжается</string>
+    <string name="accessory_popup_fully_charged">Полностью заряжена</string>
+    <string name="accessory_popup_battery_low">Батарея разряжена</string>
+    <string name="accessory_popup_connecting">Подключение\u2026</string>
+    <string name="accessory_popup_pairing_failed">Не удалось выполнить подключение к \u00b7 Нажмите, чтобы повторить попытку</string>
+    <string name="accessory_popup_bluetooth_disabled">Нажмите, чтобы включить Bluetooth</string>
 </resources>
