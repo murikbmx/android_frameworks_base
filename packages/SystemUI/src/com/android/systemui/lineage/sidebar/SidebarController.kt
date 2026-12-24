@@ -18,19 +18,30 @@ import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.database.ContentObserver
+import android.graphics.Matrix
 import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.LayerDrawable
 import android.os.Handler
 import android.os.UserHandle
 import android.provider.Settings
 import android.util.Log
+import android.util.PathParser
 import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.WindowManager
 import android.view.WindowManager.LayoutParams
 import android.window.WindowContainerTransaction
 import android.window.WindowOrganizer
+import com.android.launcher3.icons.BaseIconFactory
+import com.android.launcher3.icons.BaseIconFactory.IconOptions
+import com.android.launcher3.icons.BitmapInfo
+import com.android.launcher3.icons.GraphicsUtils
+import com.android.launcher3.icons.IconNormalizer.ICON_VISIBLE_AREA_FACTOR
+import com.android.launcher3.icons.mono.MonoIconThemeController
 import com.android.systemui.CoreStartable
+import com.android.systemui.LauncherProxyService
 import com.android.systemui.dagger.SysUISingleton
 import com.android.systemui.dagger.qualifiers.Application
 import com.android.systemui.dagger.qualifiers.Background
@@ -44,6 +55,7 @@ import java.util.Optional
 import java.util.concurrent.Executor
 import javax.inject.Inject
 import kotlin.jvm.optionals.getOrNull
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -63,6 +75,7 @@ constructor(
     @Background private val bgExecutor: Executor,
     private val desktopMode: Optional<DesktopMode>,
     private val shadeInteractor: Lazy<ShadeInteractor>,
+    private val launcherProxyService: LauncherProxyService,
     @Application private val applicationScope: CoroutineScope,
 ) : CoreStartable {
 
@@ -84,7 +97,7 @@ constructor(
 
     // Panel apps with their icons, kept so the panel opens at once: loading the icons on every
     // open took seconds after a long idle (cold icon caches, busy background thread).
-    private var cachedApps: List<SidebarApp>? = null
+    private var cachedApps: PanelApps? = null
     private var cacheGeneration = 0
 
     private val settingsObserver =
@@ -94,7 +107,27 @@ constructor(
 
     private val appsObserver =
         object : ContentObserver(mainHandler) {
-            override fun onChange(selfChange: Boolean) = reloadApps()
+            override fun onChange(selfChange: Boolean) = reloadApps {
+                panelView?.updateIcons(it.current())
+            }
+        }
+
+    /** Whether the all apps list of the launcher is on screen. */
+    private var allAppsShown = false
+
+    // The icons follow what is behind the panel: the all apps list may show the original icons
+    // while the home screen and recents show the minimal ones.
+    private val launcherListener =
+        object : LauncherProxyService.LauncherProxyListener {
+            override fun onAllAppsShown(shown: Boolean) {
+                if (allAppsShown == shown) return
+                allAppsShown = shown
+                cachedApps?.let { panelView?.updateIcons(it.current()) }
+            }
+
+            override fun onConnectionChanged(isConnected: Boolean) {
+                if (!isConnected) onAllAppsShown(false)
+            }
         }
 
     private val packageCallback =
@@ -137,6 +170,8 @@ constructor(
         object : ComponentCallbacks {
             override fun onConfigurationChanged(newConfig: Configuration) {
                 closePanel()
+                // The minimal icons follow the wallpaper colors and the dark theme
+                if (SidebarSettings.themedIcons(resolver, userId)) reloadApps()
                 handleParams?.let {
                     it.y = handleTop()
                     moveStartY = it.y
@@ -160,6 +195,19 @@ constructor(
             appsObserver,
             UserHandle.USER_ALL,
         )
+        resolver.registerContentObserver(
+            Settings.Secure.getUriFor(SidebarSettings.KEY_THEMED_ICONS),
+            false,
+            appsObserver,
+            UserHandle.USER_ALL,
+        )
+        resolver.registerContentObserver(
+            Settings.Secure.getUriFor(SidebarSettings.KEY_ICON_SHAPE),
+            false,
+            appsObserver,
+            UserHandle.USER_ALL,
+        )
+        launcherProxyService.addCallback(launcherListener)
         launcherApps.registerCallback(packageCallback, mainHandler)
         keyguardStateController.addCallback(keyguardCallback)
         userTracker.addCallback(userCallback, mainExecutor)
@@ -296,8 +344,9 @@ constructor(
                     }
 
                     override fun loadAllApps(onLoaded: (List<SidebarApp>) -> Unit) {
+                        val overAllApps = allAppsShown
                         bgExecutor.execute {
-                            val all = queryApps().sortedBy { it.label.toString().lowercase() }
+                            val all = queryApps(overAllApps).sortedBy { it.label.toString().lowercase() }
                             mainExecutor.execute { onLoaded(all) }
                         }
                     }
@@ -348,19 +397,43 @@ constructor(
         val centerY = (handleParams?.y ?: handleTop()) + handleHeight / 2
         val cached = cachedApps
         if (cached != null) {
-            view.show(cached, centerY)
+            view.show(cached.current(), centerY)
         } else {
-            reloadApps { apps -> if (panelView === view) view.show(apps, centerY) }
+            reloadApps { apps -> if (panelView === view) view.show(apps.current(), centerY) }
         }
     }
 
+    /** The apps of the panel with the icons for each place it can be opened over. */
+    private class PanelApps(val default: List<SidebarApp>, val overAllApps: List<SidebarApp>)
+
+    private fun PanelApps.current() = if (allAppsShown) overAllApps else default
+
+    private fun useThemedIcons(user: UserHandle, overAllApps: Boolean) =
+        if (overAllApps) SidebarSettings.themedAllAppsIcons(resolver, user.identifier)
+        else SidebarSettings.themedIcons(resolver, user.identifier)
+
     /** Loads the panel apps (only those, not every launcher app) into [cachedApps]. */
-    private fun reloadApps(onLoaded: ((List<SidebarApp>) -> Unit)? = null) {
+    private fun reloadApps(onLoaded: ((PanelApps) -> Unit)? = null) {
         val generation = ++cacheGeneration
         val user = userTracker.userHandle
         val components = SidebarSettings.apps(resolver, userId)
         bgExecutor.execute {
-            val apps = components.mapNotNull { resolveApp(it, user) }
+            fun load(themed: Boolean) =
+                if (themed) {
+                    ThemedIcons(user).use { icons ->
+                        components.mapNotNull { resolveApp(it, user, icons) }
+                    }
+                } else {
+                    components.mapNotNull { resolveApp(it, user) }
+                }
+            val themed = useThemedIcons(user, overAllApps = false)
+            val themedOverAllApps = useThemedIcons(user, overAllApps = true)
+            val default = load(themed)
+            val apps =
+                PanelApps(
+                    default,
+                    if (themedOverAllApps == themed) default else load(themedOverAllApps),
+                )
             mainExecutor.execute {
                 if (generation == cacheGeneration) cachedApps = apps
                 onLoaded?.invoke(apps)
@@ -368,18 +441,65 @@ constructor(
         }
     }
 
-    private fun resolveApp(component: ComponentName, user: UserHandle): SidebarApp? =
+    /** Makes the same minimal icons, in the same shape, as the home screen. */
+    private inner class ThemedIcons(user: UserHandle) : AutoCloseable {
+        // The visible part of the bitmap, without the margin for the shadow, fills the item
+        private val size = (ICON_SIZE_DP * density / ICON_VISIBLE_AREA_FACTOR).roundToInt()
+        private val margin = ((size - ICON_SIZE_DP * density) / 2).roundToInt()
+
+        private val factory =
+            BaseIconFactory(
+                context,
+                context.resources.configuration.densityDpi,
+                size,
+                themeController = MonoIconThemeController(shouldForceThemeIcon = true),
+            )
+
+        private val shape =
+            SidebarSettings.iconShape(resolver, user.identifier)?.let { data ->
+                runCatching {
+                        val path = PathParser.createPathFromPathData(data)
+                        val scale = size / SHAPE_PATH_SIZE
+                        path.transform(Matrix().apply { setScale(scale, scale) })
+                        GraphicsUtils.generateIconShape(size, path)
+                    }
+                    .getOrNull()
+            }
+
+        fun load(info: LauncherActivityInfo): Drawable {
+            val icon =
+                factory
+                    .createBadgedIconBitmap(info.getIcon(0), IconOptions().setUser(info.user))
+                    .newIcon(context, BitmapInfo.FLAG_THEMED, shape)
+            return LayerDrawable(arrayOf(icon)).apply {
+                setLayerInset(0, -margin, -margin, -margin, -margin)
+            }
+        }
+
+        override fun close() = factory.close()
+    }
+
+    private fun resolveApp(
+        component: ComponentName,
+        user: UserHandle,
+        themedIcons: ThemedIcons? = null,
+    ): SidebarApp? =
         runCatching {
                 val intent =
                     Intent(Intent.ACTION_MAIN)
                         .addCategory(Intent.CATEGORY_LAUNCHER)
                         .setComponent(component)
-                launcherApps.resolveActivity(intent, user)?.toSidebarApp()
+                launcherApps.resolveActivity(intent, user)?.toSidebarApp(themedIcons)
             }
             .getOrNull()
 
-    private fun LauncherActivityInfo.toSidebarApp() =
-        SidebarApp(componentName, label, getBadgedIcon(0))
+    private fun LauncherActivityInfo.toSidebarApp(themedIcons: ThemedIcons? = null) =
+        SidebarApp(
+            componentName,
+            label,
+            themedIcons?.load(this) ?: getBadgedIcon(0),
+            themed = themedIcons != null,
+        )
 
     private fun closePanel(animate: Boolean = true) {
         val view = panelView ?: return
@@ -393,10 +513,16 @@ constructor(
         handleView?.dimmed = false
     }
 
-    private fun queryApps(): List<SidebarApp> =
+    private fun queryApps(overAllApps: Boolean): List<SidebarApp> =
         runCatching {
-                launcherApps.getActivityList(null, userTracker.userHandle).map {
-                    it.toSidebarApp()
+                val user = userTracker.userHandle
+                val activities = launcherApps.getActivityList(null, user)
+                if (useThemedIcons(user, overAllApps)) {
+                    ThemedIcons(user).use { icons ->
+                        activities.map { it.toSidebarApp(icons) }
+                    }
+                } else {
+                    activities.map { it.toSidebarApp() }
                 }
             }
             .getOrDefault(emptyList())
@@ -475,6 +601,8 @@ constructor(
     }
 
     private companion object {
+        const val ICON_SIZE_DP = 52
+        const val SHAPE_PATH_SIZE = 100f
         private const val MAX_MINI_WINDOWS_PORTRAIT = 2
         private const val MAX_MINI_WINDOWS_LANDSCAPE = 3
         private const val LARGE_SCREEN_MIN_DP = 600

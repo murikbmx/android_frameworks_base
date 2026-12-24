@@ -20,12 +20,30 @@ object SidebarSettings {
     /** Apps of the panel: flattened launcher activity component names separated by ';'. */
     const val KEY_APPS = "lineage_sidebar_apps"
 
+    /**
+     * Set by the launcher: 1 while the icons of the home screen are minimal (themed), 2 if those
+     * of the all apps list are too.
+     */
+    const val KEY_THEMED_ICONS = "lineage_launcher_themed_icons"
+
+    /** Set by the launcher: path data (100x100) of its icon shape, empty for the system shape. */
+    const val KEY_ICON_SHAPE = "lineage_launcher_icon_shape"
+
     const val DEFAULT_HANDLE_Y = 0.68f
     const val MAX_APPS = 20
     const val VISIBLE_APPS = 8
 
     fun isEnabled(cr: ContentResolver, userId: Int): Boolean =
         Settings.Secure.getIntForUser(cr, KEY_ENABLED, 0, userId) == 1
+
+    fun themedIcons(cr: ContentResolver, userId: Int): Boolean =
+        Settings.Secure.getIntForUser(cr, KEY_THEMED_ICONS, 0, userId) >= 1
+
+    fun themedAllAppsIcons(cr: ContentResolver, userId: Int): Boolean =
+        Settings.Secure.getIntForUser(cr, KEY_THEMED_ICONS, 0, userId) == 2
+
+    fun iconShape(cr: ContentResolver, userId: Int): String? =
+        Settings.Secure.getStringForUser(cr, KEY_ICON_SHAPE, userId)?.takeIf { it.isNotEmpty() }
 
     fun handleY(cr: ContentResolver, userId: Int): Float =
         Settings.Secure.getStringForUser(cr, KEY_HANDLE_Y, userId)?.toFloatOrNull()

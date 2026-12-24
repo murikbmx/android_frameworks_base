@@ -212,5 +212,10 @@ interface ISystemUiProxy {
      */
     oneway void onSleepEvent(in MotionEvent event) = 63;
 
-    // Next id = 64
+    /**
+     * Notifies SystemUI that the all apps list of the launcher was opened or closed.
+     */
+    oneway void onAllAppsShown(boolean shown) = 64;
+
+    // Next id = 65
 }
