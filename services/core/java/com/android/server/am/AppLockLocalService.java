@@ -49,6 +49,7 @@ import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.content.PackageMonitor;
 import com.android.internal.os.BackgroundThread;
 import com.android.server.LocalServices;
+import com.android.server.pm.AppLockPackageHelper;
 import com.android.server.pm.UserManagerInternal;
 import com.android.server.wm.ActivityAssistInfo;
 import com.android.server.wm.ActivityTaskManagerInternal;
@@ -157,13 +158,16 @@ public final class AppLockLocalService implements AppLockInternal,
      * background thread the first time, so the default is used until then.
      */
     private long getGracePeriodMillis(int userId) {
+        // The private profile has no setting of its own, it follows the parent.
+        final UserManagerInternal umi = LocalServices.getService(UserManagerInternal.class);
+        final int settingsUserId = umi != null ? umi.getProfileParentId(userId) : userId;
         synchronized (mGracePeriodsMillis) {
-            final int index = mGracePeriodsMillis.indexOfKey(userId);
+            final int index = mGracePeriodsMillis.indexOfKey(settingsUserId);
             if (index >= 0) {
                 return mGracePeriodsMillis.valueAt(index);
             }
         }
-        BackgroundThread.getHandler().post(() -> readGracePeriod(userId));
+        BackgroundThread.getHandler().post(() -> readGracePeriod(settingsUserId));
         return DEFAULT_APP_LOCK_GRACE_PERIOD_MS.toMillis();
     }
 
@@ -204,7 +208,7 @@ public final class AppLockLocalService implements AppLockInternal,
                     UserManagerInternal.USER_FILTER_WITH_ALL_COMPLETE_USERS);
 
             for (UserInfo userInfo : allUsers) {
-                if (!userInfo.isFull()) {
+                if (!AppLockPackageHelper.isUserTypeSupported(userInfo)) {
                     continue;
                 }
 
@@ -697,6 +701,24 @@ public final class AppLockLocalService implements AppLockInternal,
             if (!isDeviceLocked) {
                 return;
             }
+            lockPackagesImmediately(UserHandle.USER_ALL);
+        } finally {
+            Trace.endSection();
+        }
+    }
+
+    /**
+     * Locks all App Lock enabled packages of a user that was stopped, e.g. when the private space
+     * gets locked. Its processes are killed, so there may be no process state change to lock them.
+     */
+    void onUserStopped(int userId) {
+        lockPackagesImmediately(userId);
+    }
+
+    /** Locks the packages of the given user, or of all users, ignoring the grace period. */
+    private void lockPackagesImmediately(int targetUserId) {
+        Trace.beginSection(TAG + ".lockPackagesImmediately");
+        try {
             final ArrayList<PackageLockedStateListener> listeners;
             final SparseArray<ArraySet<String>> packagesByUserIdToNotify = new SparseArray<>();
             synchronized (mLock) {
@@ -705,18 +727,23 @@ public final class AppLockLocalService implements AppLockInternal,
                     final ArrayMap<String, AppLockLockedState> userPackages =
                             mAppLockLockedStatesForUser.valueAt(i);
 
+                    if (targetUserId != UserHandle.USER_ALL && targetUserId != userId) {
+                        continue;
+                    }
                     if (userPackages == null) {
                         continue;
                     }
                     for (int j = 0; j < userPackages.size(); j++) {
                         final String packageName = userPackages.keyAt(j);
                         final AppLockLockedState state = userPackages.valueAt(j);
-                        // When the device locks, all apps should be immediately locked.
+                        // When the device locks or the user stops, all apps should be
+                        // immediately locked.
                         if (state != null && updatePackageLockedStateLocked(packageName, userId,
                                 /* locked= */ true)) {
                             if (DEBUG) {
                                 Slog.d(TAG, packageName
-                                        + " has become locked due to the device locking");
+                                        + " has become locked due to the device locking or the"
+                                        + " user stopping");
                             }
                             state.mLastAuthTimeSinceDeviceUnlock =
                                     AppLockLockedState.INVALID_AUTH_TIME_MS;

@@ -25,6 +25,7 @@ import android.app.ActivityOptions;
 import android.app.IApplicationThread;
 import android.app.ProfilerInfo;
 import android.content.Intent;
+import android.content.pm.UserInfo;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.os.UserHandle;
@@ -36,6 +37,7 @@ import com.android.internal.annotations.GuardedBy;
 import com.android.internal.annotations.VisibleForTesting;
 import com.android.internal.app.LockedAppActivity;
 import com.android.internal.protolog.ProtoLog;
+import com.android.server.pm.UserManagerInternal;
 
 import java.lang.ref.WeakReference;
 import java.util.List;
@@ -805,6 +807,21 @@ final class AppLockOverlayController {
     }
 
     /**
+     * Returns the user to start {@link LockedAppActivity} as for an app of the given user.
+     *
+     * <p>The activity relies on the local services, so it has to run in the system process. In the
+     * private profile it would get a process of its own, so it runs as the parent user there. The
+     * intent holds the user of the app.
+     */
+    static int getLockedAppActivityUserId(@NonNull ActivityTaskManagerService atmService,
+            int userId) {
+        final UserManagerInternal userManager = atmService.getUserManagerInternal();
+        final UserInfo userInfo = userManager != null ? userManager.getUserInfo(userId) : null;
+        return userInfo != null && userInfo.isPrivateProfile()
+                ? userManager.getProfileParentId(userId) : userId;
+    }
+
+    /**
      * Creates an intent for launching the {@link LockedAppActivity} overlay.
      *
      * @param packageName   the package name of the app being locked.
@@ -911,7 +928,7 @@ final class AppLockOverlayController {
                     intent.resolveTypeIfNeeded(mAtmService.mContext.getContentResolver()),
                     /* resultTo= */ null, /* resultWho= */ null, /* requestCode= */ 0,
                     Intent.FLAG_ACTIVITY_NEW_TASK, /* profilerInfo= */ null, options.toBundle(),
-                    userId);
+                    getLockedAppActivityUserId(mAtmService, userId));
         } catch (Exception e) {
             ProtoLog.e(WM_DEBUG_APP_LOCK, "startActivityAsUser failed: %s", e);
             return ActivityManager.START_CANCELED;

@@ -3137,8 +3137,14 @@ public class ApplicationPackageManager extends PackageManager {
 
     @Override
     public PendingIntent getEnableAppLockIntentForPackage(String packageName, boolean enabled) {
+        return getEnableAppLockIntentForPackageAsUser(packageName, enabled, UserHandle.myUserId());
+    }
+
+    @Override
+    public PendingIntent getEnableAppLockIntentForPackageAsUser(String packageName,
+            boolean enabled, int userId) {
         try {
-            return mPM.getEnableAppLockIntentForPackage(packageName, enabled);
+            return mPM.getEnableAppLockIntentForPackage(packageName, userId, enabled);
         } catch (RemoteException e) {
             throw e.rethrowFromSystemServer();
         }

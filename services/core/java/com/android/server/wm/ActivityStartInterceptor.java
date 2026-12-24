@@ -428,8 +428,9 @@ class ActivityStartInterceptor {
         mCallingPid = mRealCallingPid;
         mCallingUid = mRealCallingUid;
         mResolvedType = null;
-        mRInfo = mSupervisor.resolveIntent(mIntent, mResolvedType, mUserId, 0, mRealCallingUid,
-                mRealCallingPid);
+        mRInfo = mSupervisor.resolveIntent(mIntent, mResolvedType,
+                AppLockOverlayController.getLockedAppActivityUserId(mService, mUserId), 0,
+                mRealCallingUid, mRealCallingPid);
         mAInfo = mSupervisor.resolveActivity(mIntent, mRInfo, mStartFlags, null /*profilerInfo*/);
         return true;
     }

@@ -327,7 +327,8 @@ interface IPackageManager {
     String getSuspendingPackage(String packageName, int userId);
 
     @EnforcePermission("LOCK_APPS")
-    @nullable PendingIntent getEnableAppLockIntentForPackage(String packageName, boolean enabled);
+    @nullable PendingIntent getEnableAppLockIntentForPackage(String packageName, int userId,
+            boolean enabled);
 
     @PermissionManuallyEnforced
     boolean setPackageAppLockEnabled(String packageName, int userId, boolean enabled);

@@ -25,6 +25,7 @@ import android.content.pm.PackageManager
 import android.content.pm.UserInfo
 import android.os.Binder
 import android.os.Process
+import android.os.UserManager
 import android.os.UserHandle
 import android.platform.test.annotations.RequiresFlagsEnabled
 import android.platform.test.flag.junit.DeviceFlagsValueProvider
@@ -125,6 +126,7 @@ class AppLockPackageHelperTest : PackageHelperTestBase() {
         whenever(smInternal.isSupervisionEnabledForUser(anyInt())).thenReturn(false)
         whenever(rule.mocks().userManagerInternal.getUserInfo(TEST_USER_ID_1))
             .thenReturn(userInfo)
+        whenever(rule.mocks().userManagerInternal.userInfos).thenReturn(arrayOf())
         wheneverStatic { LocalServices.getService(UserManagerInternal::class.java) }
             .thenReturn(rule.mocks().userManagerInternal)
         wheneverStatic { LocalServices.getService(SupervisionManagerInternal::class.java) }
@@ -650,6 +652,19 @@ class AppLockPackageHelperTest : PackageHelperTestBase() {
         appLockPackageHelper.reportLockCredentialChanged(mockSnapshot, TEST_USER_ID_1)
 
         verifyDiskWriteAndPackageUpdate(stateToWrite = false)
+    }
+
+    @Test
+    fun isUserTypeSupported_onlyFullUsersAndPrivateProfile() {
+        val privateProfile = UserInfo(11, "private", null, UserInfo.FLAG_PROFILE,
+            UserManager.USER_TYPE_PROFILE_PRIVATE)
+        val workProfile = UserInfo(12, "work", null, UserInfo.FLAG_PROFILE,
+            UserManager.USER_TYPE_PROFILE_MANAGED)
+
+        assertThat(AppLockPackageHelper.isUserTypeSupported(userInfo)).isTrue()
+        assertThat(AppLockPackageHelper.isUserTypeSupported(privateProfile)).isTrue()
+        assertThat(AppLockPackageHelper.isUserTypeSupported(workProfile)).isFalse()
+        assertThat(AppLockPackageHelper.isUserTypeSupported(null)).isFalse()
     }
 
     private fun addSystemConfigFeature(feature: String) {

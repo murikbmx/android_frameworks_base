@@ -638,6 +638,11 @@ public class BiometricService extends SystemService {
             }
         }
 
+        /** Returns whether the user turned off face authentication for the given package. */
+        public boolean isFaceDisabledForApp(String packageName, int userId) {
+            return Settings.Secure.isFaceDisabledForApp(mContentResolver, packageName, userId);
+        }
+
         /**
          * Sets Identity Check status for testing purpose.
          */

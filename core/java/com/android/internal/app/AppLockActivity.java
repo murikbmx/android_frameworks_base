@@ -33,14 +33,19 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.PackageManager.ApplicationInfoFlags;
 import android.content.pm.ResolveInfo;
+import android.content.pm.UserInfo;
 import android.graphics.Bitmap;
 import android.graphics.drawable.Drawable;
 import android.hardware.biometrics.BiometricManager.Authenticators;
 import android.hardware.biometrics.BiometricPrompt;
+import android.hardware.fingerprint.FingerprintManager;
+import android.hardware.fingerprint.FingerprintSensorPropertiesInternal;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.CancellationSignal;
 import android.os.UserHandle;
+import android.os.UserManager;
+import android.provider.Settings;
 import android.util.Log;
 import android.util.Slog;
 import android.view.LayoutInflater;
@@ -53,6 +58,7 @@ import android.widget.Toast;
 import com.android.internal.R;
 import com.android.internal.annotations.VisibleForTesting;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
@@ -368,9 +374,59 @@ public class AppLockActivity extends Activity {
             biometricPromptBuilder.setLogoBitmap(packageLogo);
         }
 
+        excludeFaceIfDisabled(this, biometricPromptBuilder, packageName, getUserId());
         final BiometricPrompt biometricPrompt = biometricPromptBuilder.build();
-        biometricPrompt.authenticate(new CancellationSignal(), getMainExecutor(),
+        authenticateCredentialOwner(this, getUserId(), biometricPrompt, new CancellationSignal(),
                 authenticationCallback);
+    }
+
+    /**
+     * Leaves only the fingerprint and the screen lock in the prompt if the user turned off face
+     * authentication for the package. The prompt is shown by the system, so the biometric service
+     * can't tell which app it is for.
+     */
+    static void excludeFaceIfDisabled(Activity activity, BiometricPrompt.Builder builder,
+            String packageName, int userId) {
+        if (!Settings.Secure.isFaceDisabledForApp(activity.getContentResolver(), packageName,
+                userId)) {
+            return;
+        }
+        final List<Integer> sensorIds = new ArrayList<>();
+        final FingerprintManager fingerprintManager =
+                activity.getSystemService(FingerprintManager.class);
+        if (fingerprintManager != null) {
+            for (FingerprintSensorPropertiesInternal props
+                    : fingerprintManager.getSensorPropertiesInternal()) {
+                sensorIds.add(props.sensorId);
+            }
+        }
+        if (sensorIds.isEmpty()) {
+            // An empty list of sensors would allow all of them.
+            builder.setAllowedAuthenticators(Authenticators.DEVICE_CREDENTIAL);
+        } else {
+            builder.setAllowedSensorIds(sensorIds);
+        }
+    }
+
+    /**
+     * Shows the prompt for the user who owns the screen lock of the app's user. The private
+     * profile without a lock of its own uses the lock of its parent, and the biometrics are
+     * enrolled for the parent only.
+     */
+    static void authenticateCredentialOwner(Activity activity, int userId,
+            BiometricPrompt biometricPrompt, CancellationSignal cancellationSignal,
+            BiometricPrompt.AuthenticationCallback callback) {
+        final UserManager userManager = activity.getSystemService(UserManager.class);
+        final UserInfo userInfo = userManager != null ? userManager.getUserInfo(userId) : null;
+        if (userInfo != null && userInfo.isPrivateProfile()) {
+            final int ownerUserId = userManager.getCredentialOwnerProfile(userId);
+            if (ownerUserId != activity.getUserId()) {
+                biometricPrompt.authenticateUser(cancellationSignal, activity.getMainExecutor(),
+                        callback, ownerUserId);
+                return;
+            }
+        }
+        biometricPrompt.authenticate(cancellationSignal, activity.getMainExecutor(), callback);
     }
 
     /** Displays a user education dialog to the user which informs about the App Lock feature. */

@@ -181,6 +181,11 @@ class PreAuthInfo {
                         opPackageName, checkDevicePolicyManager, requestedStrength,
                         promptInfo.getAllowedSensorIds(), promptInfo.isIgnoreEnrollmentState(),
                         biometricCameraManager);
+                // The list belongs to the user the app runs as, not to the credential owner.
+                if (status == AUTHENTICATOR_OK && sensor.modality == TYPE_FACE
+                        && settingObserver.isFaceDisabledForApp(opPackageName, userId)) {
+                    status = BIOMETRIC_NOT_ENABLED_FOR_APPS;
+                }
 
                 Slog.d(TAG, "Package: " + opPackageName
                         + " Sensor ID: " + sensor.id

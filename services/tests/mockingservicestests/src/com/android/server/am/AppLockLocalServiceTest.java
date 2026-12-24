@@ -714,6 +714,20 @@ public class AppLockLocalServiceTest {
     }
 
     @Test
+    public void onUserStopped_onlyPackagesOfThatUserLockedImmediately() throws Exception {
+        mAppLockLocalService.systemServicesReady();
+        enableAppLockAndAuthenticate(TEST_PACKAGE_1, TEST_USER_ID_1);
+        enableAppLockAndAuthenticate(TEST_PACKAGE_2, TEST_USER_ID_2);
+        mTestHandler.executeRunnables();
+
+        mAppLockLocalService.onUserStopped(TEST_USER_ID_2);
+        mTestHandler.executeRunnables();
+
+        assertThat(mAppLockLocalService.isPackageLocked(TEST_PACKAGE_1, TEST_USER_ID_1)).isFalse();
+        assertThat(mAppLockLocalService.isPackageLocked(TEST_PACKAGE_2, TEST_USER_ID_2)).isTrue();
+    }
+
+    @Test
     public void onDeviceLocked_allUnlockedPackagesLockedImmediately() throws Exception {
         enableAppLockAndAuthenticate(TEST_PACKAGE_1, TEST_USER_ID_1);
         mTestHandler.executeRunnables();

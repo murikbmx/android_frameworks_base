@@ -37,8 +37,13 @@ import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import com.android.systemui.res.R
 
-/** An app of the sidebar or of the app picker. */
-data class SidebarApp(val component: ComponentName, val label: CharSequence, val icon: Drawable)
+/** An app of the sidebar or of the app picker; a [themed] icon already has its final shape. */
+data class SidebarApp(
+    val component: ComponentName,
+    val label: CharSequence,
+    val icon: Drawable,
+    val themed: Boolean = false,
+)
 
 /**
  * Overlay holding the sidebar panel. The window is only a narrow strip along the left edge, with
@@ -200,6 +205,12 @@ class SidebarPanelView(
         invalidate()
     }
 
+    /** Replaces the icons once the apps were loaded again, if the panel still shows the same apps. */
+    fun updateIcons(newApps: List<SidebarApp>) {
+        if (closing || itemMenu != null) return
+        if (newApps.map { it.component } == apps.map { it.component }) setApps(newApps)
+    }
+
     private fun setApps(newApps: List<SidebarApp>) {
         apps = newApps
         list.removeAllViews()
@@ -244,8 +255,10 @@ class SidebarPanelView(
             setImageDrawable(app.icon)
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = app.label
-            outlineProvider = RoundOutline(dp(16).toFloat())
-            clipToOutline = true
+            if (!app.themed) {
+                outlineProvider = RoundOutline(dp(16).toFloat())
+                clipToOutline = true
+            }
             setOnClickListener {
                 callbacks.onLaunch(app)
                 close()

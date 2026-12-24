@@ -447,6 +447,15 @@ public class LauncherProxyService implements CallbackController<LauncherProxyLis
         }
 
         @Override
+        public void onAllAppsShown(boolean shown) {
+            verifyCallerAndClearCallingIdentityPostMain("onAllAppsShown", () -> {
+                for (int i = mConnectionCallbacks.size() - 1; i >= 0; --i) {
+                    mConnectionCallbacks.get(i).onAllAppsShown(shown);
+                }
+            });
+        }
+
+        @Override
         public void onAssistantProgress(@FloatRange(from = 0.0, to = 1.0) float progress) {
             verifyCallerAndClearCallingIdentityPostMain("onAssistantProgress", () ->
                     notifyAssistantProgress(progress));
@@ -1402,6 +1411,8 @@ public class LauncherProxyService implements CallbackController<LauncherProxyLis
         default void onConnectionChanged(boolean isConnected) {}
         default void onPrioritizedRotation(@Surface.Rotation int rotation) {}
         default void onOverviewShown() {}
+        /** The all apps list of the launcher was opened or closed. */
+        default void onAllAppsShown(boolean shown) {}
         /** Notify the recents app (overview) is started by 3-button navigation. */
         default void onToggleRecentApps() {}
         default void onHomeRotationEnabled(boolean enabled) {}
