@@ -591,6 +591,8 @@ public final class LockedAppActivity extends Activity {
         if (mPackageLogo != null) {
             biometricPromptBuilder.setLogoBitmap(mPackageLogo);
         }
+        AppLockActivity.excludeFaceIfDisabled(this, biometricPromptBuilder, mPackageName,
+                mUserId);
         final BiometricPrompt biometricPrompt = biometricPromptBuilder.build();
         mCancellationSignal = new CancellationSignal();
 

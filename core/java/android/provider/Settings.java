@@ -119,6 +119,7 @@ import java.lang.annotation.Target;
 import java.lang.reflect.Field;
 import java.net.URISyntaxException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -8440,6 +8441,27 @@ public final class Settings {
          */
         @Readable
         public static final String APP_LOCK_GRACE_PERIOD = "app_lock_grace_period";
+
+        /**
+         * Comma separated packages of this user that must not be authenticated with face, neither
+         * by App Lock nor by their own biometric prompts.
+         *
+         * @hide
+         */
+        @Readable
+        public static final String FACE_DISABLED_APPS = "face_disabled_apps";
+
+        /**
+         * Returns whether face authentication is turned off for the package of the given user.
+         *
+         * @hide
+         */
+        public static boolean isFaceDisabledForApp(@NonNull ContentResolver resolver,
+                @Nullable String packageName, int userId) {
+            final String packages = getStringForUser(resolver, FACE_DISABLED_APPS, userId);
+            return packageName != null && !TextUtils.isEmpty(packages)
+                    && Arrays.asList(packages.split(",")).contains(packageName);
+        }
 
         /**
          * Whether the shade header shows VoLTE or VoWiFi next to the carrier name while IMS is
