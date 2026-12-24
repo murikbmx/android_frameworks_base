@@ -117,8 +117,8 @@ public final class AppLockPackageHelper {
             return false;
         }
 
-        // App Lock is not supported for profile users.
-        if (!isFullUser(userId)) {
+        // App Lock is not supported for profile users, except for the private profile.
+        if (!isSupportedUser(userId)) {
             return false;
         }
 
@@ -156,13 +156,18 @@ public final class AppLockPackageHelper {
         return sAppLockExemptPackages.contains(packageName);
     }
 
-    private static boolean isFullUser(int userId) {
+    private static boolean isSupportedUser(int userId) {
         final UserManagerInternal umInternal = LocalServices.getService(UserManagerInternal.class);
         if (umInternal == null) {
             return false;
         }
         UserInfo userInfo = umInternal.getUserInfo(userId);
-        return userInfo != null && userInfo.isFull();
+        return isUserTypeSupported(userInfo);
+    }
+
+    /** Returns whether apps of the given user can be locked: full users and private profiles. */
+    public static boolean isUserTypeSupported(@Nullable UserInfo userInfo) {
+        return userInfo != null && (userInfo.isFull() || userInfo.isPrivateProfile());
     }
 
     private static boolean isSupervisedUser(int userId) {
@@ -300,6 +305,22 @@ public final class AppLockPackageHelper {
      * @param userId   User Id that had the credential changed or removed.
      */
     public void reportLockCredentialChanged(@NonNull Computer snapshot, int userId) {
+        disableAppLockIfNotSecure(snapshot, userId);
+
+        // The private profile may share the credential of its parent.
+        final UserManagerInternal umInternal = LocalServices.getService(UserManagerInternal.class);
+        if (umInternal == null) {
+            return;
+        }
+        for (UserInfo userInfo : umInternal.getUserInfos()) {
+            if (userInfo.id != userId && userInfo.isPrivateProfile()
+                    && umInternal.getProfileParentId(userInfo.id) == userId) {
+                disableAppLockIfNotSecure(snapshot, userInfo.id);
+            }
+        }
+    }
+
+    private void disableAppLockIfNotSecure(@NonNull Computer snapshot, int userId) {
         if (mInjector.isDeviceSecure(mContext, userId)) {
             // If the device is secure, no need to do anything
             return;

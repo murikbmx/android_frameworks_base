@@ -2422,6 +2422,9 @@ public class ActivityManagerService extends IActivityManager.Stub
         @Override
         public void onUserStopped(@NonNull TargetUser user) {
             mService.mBatteryStatsService.onCleanupUser(user.getUserIdentifier());
+            if (mService.mAppLockLocalService != null) {
+                mService.mAppLockLocalService.onUserStopped(user.getUserIdentifier());
+            }
             final UserManagerInternal umInternal =
                     LocalServices.getService(UserManagerInternal.class);
             UserInfo userInfo = umInternal.getUserInfo(user.getUserIdentifier());

@@ -594,8 +594,8 @@ public final class LockedAppActivity extends Activity {
         final BiometricPrompt biometricPrompt = biometricPromptBuilder.build();
         mCancellationSignal = new CancellationSignal();
 
-        biometricPrompt.authenticate(mCancellationSignal, getMainExecutor(),
-                mAuthenticationCallback);
+        AppLockActivity.authenticateCredentialOwner(this, mUserId, biometricPrompt,
+                mCancellationSignal, mAuthenticationCallback);
         mIsBiometricPromptShowing = true;
     }
 
@@ -828,7 +828,14 @@ public final class LockedAppActivity extends Activity {
          * @return the package manager.
          */
         public PackageManager getPackageManager(Activity activity) {
-            return activity.getPackageManager();
+            // For an app of the private profile this activity runs as the parent user.
+            final int userId = activity instanceof LockedAppActivity lockedAppActivity
+                    ? lockedAppActivity.mUserId : UserHandle.USER_NULL;
+            if (userId == UserHandle.USER_NULL || userId == activity.getUserId()) {
+                return activity.getPackageManager();
+            }
+            return activity.createContextAsUser(UserHandle.of(userId), /* flags= */ 0)
+                    .getPackageManager();
         }
 
         /**

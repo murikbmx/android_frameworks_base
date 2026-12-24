@@ -33,6 +33,7 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.PackageManager.ApplicationInfoFlags;
 import android.content.pm.ResolveInfo;
+import android.content.pm.UserInfo;
 import android.graphics.Bitmap;
 import android.graphics.drawable.Drawable;
 import android.hardware.biometrics.BiometricManager.Authenticators;
@@ -41,6 +42,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.CancellationSignal;
 import android.os.UserHandle;
+import android.os.UserManager;
 import android.util.Log;
 import android.util.Slog;
 import android.view.LayoutInflater;
@@ -369,8 +371,29 @@ public class AppLockActivity extends Activity {
         }
 
         final BiometricPrompt biometricPrompt = biometricPromptBuilder.build();
-        biometricPrompt.authenticate(new CancellationSignal(), getMainExecutor(),
+        authenticateCredentialOwner(this, getUserId(), biometricPrompt, new CancellationSignal(),
                 authenticationCallback);
+    }
+
+    /**
+     * Shows the prompt for the user who owns the screen lock of the app's user. The private
+     * profile without a lock of its own uses the lock of its parent, and the biometrics are
+     * enrolled for the parent only.
+     */
+    static void authenticateCredentialOwner(Activity activity, int userId,
+            BiometricPrompt biometricPrompt, CancellationSignal cancellationSignal,
+            BiometricPrompt.AuthenticationCallback callback) {
+        final UserManager userManager = activity.getSystemService(UserManager.class);
+        final UserInfo userInfo = userManager != null ? userManager.getUserInfo(userId) : null;
+        if (userInfo != null && userInfo.isPrivateProfile()) {
+            final int ownerUserId = userManager.getCredentialOwnerProfile(userId);
+            if (ownerUserId != activity.getUserId()) {
+                biometricPrompt.authenticateUser(cancellationSignal, activity.getMainExecutor(),
+                        callback, ownerUserId);
+                return;
+            }
+        }
+        biometricPrompt.authenticate(cancellationSignal, activity.getMainExecutor(), callback);
     }
 
     /** Displays a user education dialog to the user which informs about the App Lock feature. */

@@ -5742,15 +5742,30 @@ public class PackageManagerService implements PackageSender, TestUtilityService 
         @Override
         @android.annotation.EnforcePermission(Manifest.permission.LOCK_APPS)
         @Nullable
-        public PendingIntent getEnableAppLockIntentForPackage(String pkgName, boolean enabled) {
+        public PendingIntent getEnableAppLockIntentForPackage(String pkgName, int userId,
+                boolean enabled) {
             getEnableAppLockIntentForPackage_enforcePermission();
             if (!android.security.Flags.appLockApis()) {
                 return null;
             }
             final Computer snapshot = snapshotComputer();
-            final int callingUserId = UserHandle.getUserId(Binder.getCallingUid());
+            final int callingUid = Binder.getCallingUid();
+            final int callingUserId = UserHandle.getUserId(callingUid);
+            if (userId != callingUserId) {
+                if (mInjector.getUserManagerInternal().getProfileParentId(userId)
+                        == callingUserId) {
+                    // The launcher shows the apps of the private profile of its own user.
+                    mContext.enforceCallingPermission(
+                            Manifest.permission.ACCESS_HIDDEN_PROFILES_FULL,
+                            "getEnableAppLockIntentForPackage");
+                } else {
+                    snapshot.enforceCrossUserPermission(callingUid, userId,
+                            true /* requireFullPermission */, true /* checkShell */,
+                            "getEnableAppLockIntentForPackage");
+                }
+            }
             return mAppLockPackageHelper.getEnableAppLockIntentForPackage(snapshot, pkgName,
-                    callingUserId, enabled);
+                    userId, enabled);
         }
 
         @Override

@@ -10830,6 +10830,20 @@ public abstract class PackageManager {
     }
 
     /**
+     * Same as {@link #getEnableAppLockIntentForPackage(String, boolean)}, but for a package of the
+     * given user. Used for the private profile, whose apps are shown by the parent's launcher.
+     *
+     * @hide
+     */
+    @RequiresPermission(Manifest.permission.LOCK_APPS)
+    @Nullable
+    public PendingIntent getEnableAppLockIntentForPackageAsUser(@NonNull String packageName,
+            boolean enabled, @UserIdInt int userId) {
+        throw new UnsupportedOperationException(
+                "getEnableAppLockIntentForPackageAsUser has not been implemented");
+    }
+
+    /**
      * Set App Lock enablement state (enabled or disabled). This should only be called after a
      * successful authentication with either Device Credential or a Class 3 Biometric.
      *
