@@ -16,6 +16,7 @@
 
 package com.android.systemui.qs.footer.domain.interactor
 
+import android.app.KeyguardManager
 import android.app.admin.DevicePolicyEventLogger
 import android.app.admin.DevicePolicyManager
 import android.content.Context
@@ -165,6 +166,30 @@ constructor(
         expandable: Expandable,
     ) {
         uiEventLogger.log(GlobalActionsEvent.GA_OPEN_QS)
+        val unlockFirst =
+            Settings.Secure.getIntForUser(
+                context.contentResolver,
+                Settings.Secure.LOCKSCREEN_POWER_MENU_DISABLED,
+                0,
+                UserHandle.USER_CURRENT,
+            ) != 0
+        if (unlockFirst && context.getSystemService(KeyguardManager::class.java)!!.isDeviceLocked) {
+            // As GlobalActionsImpl does for the power key: the menu opens once unlocked.
+            activityStarter.dismissKeyguardThenExecute(
+                {
+                    globalActionsDialogLite.showOrHideDialog(
+                        /* keyguardShowing= */ false,
+                        /* isDeviceProvisioned= */ true,
+                        /* expandable= */ null,
+                        context.displayId,
+                    )
+                    false
+                },
+                /* cancel= */ null,
+                /* afterKeyguardGone= */ true,
+            )
+            return
+        }
         globalActionsDialogLite.showOrHideDialog(
             keyguardStateController.isShowing(),
             /* isDeviceProvisioned= */ true,

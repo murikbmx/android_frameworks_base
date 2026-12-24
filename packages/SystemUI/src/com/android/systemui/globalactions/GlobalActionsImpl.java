@@ -69,7 +69,7 @@ public class GlobalActionsImpl implements GlobalActions, CommandQueue.Callbacks 
     @Override
     public void showOrHideGlobalActions(GlobalActionsManager manager) {
         if (mDisabled) return;
-        if (showAfterUnlockIfNeeded()) return;
+        if (showAfterUnlockIfNeeded(manager)) return;
         mGlobalActionsDialog.showOrHideDialog(mKeyguardStateController.isShowing(),
                 mDeviceProvisionedController.isDeviceProvisioned(), null /* view */,
                 mContext.getDisplayId());
@@ -78,7 +78,7 @@ public class GlobalActionsImpl implements GlobalActions, CommandQueue.Callbacks 
     @Override
     public void showGlobalActions(GlobalActionsManager manager) {
         if (mDisabled) return;
-        if (showAfterUnlockIfNeeded()) return;
+        if (showAfterUnlockIfNeeded(manager)) return;
         mGlobalActionsDialog.showDialog(mKeyguardStateController.isShowing(),
                 mDeviceProvisionedController.isDeviceProvisioned(), null /* view */,
                 mContext.getDisplayId());
@@ -90,7 +90,7 @@ public class GlobalActionsImpl implements GlobalActions, CommandQueue.Callbacks 
      *
      * @return true if the menu will be shown after unlocking instead of right away.
      */
-    private boolean showAfterUnlockIfNeeded() {
+    private boolean showAfterUnlockIfNeeded(GlobalActionsManager manager) {
         if (!mKeyguardStateController.isShowing()
                 || !mKeyguardStateController.isMethodSecure()
                 || mKeyguardStateController.isUnlocked()
@@ -99,6 +99,10 @@ public class GlobalActionsImpl implements GlobalActions, CommandQueue.Callbacks 
                         UserHandle.USER_CURRENT) == 0) {
             return false;
         }
+        // Tell system_server the request was handled: without an answer it takes SystemUI for dead
+        // and shows its own power menu over the lock screen after 5 seconds.
+        manager.onGlobalActionsShown();
+        manager.onGlobalActionsHidden();
         mActivityStarter.dismissKeyguardThenExecute(() -> {
             mGlobalActionsDialog.showDialog(false /* keyguardShowing */,
                     mDeviceProvisionedController.isDeviceProvisioned(), null /* view */,

@@ -14,8 +14,11 @@
 
 package com.android.server.policy;
 
+import android.app.KeyguardManager;
 import android.content.Context;
 import android.os.Handler;
+import android.os.UserHandle;
+import android.provider.Settings;
 import android.util.Slog;
 
 import com.android.server.LocalServices;
@@ -56,6 +59,22 @@ class GlobalActions implements GlobalActionsProvider.GlobalActionsListener {
                 this::onGlobalActionsDismissed);
     }
 
+    private void showLegacyDialog() {
+        // The legacy menu can't ask to unlock first, so don't show it on a locked device when the
+        // power menu is disabled there.
+        final KeyguardManager keyguardManager = mContext.getSystemService(KeyguardManager.class);
+        if (Settings.Secure.getIntForUser(mContext.getContentResolver(),
+                        Settings.Secure.LOCKSCREEN_POWER_MENU_DISABLED, 0,
+                        UserHandle.USER_CURRENT) != 0
+                && keyguardManager != null && keyguardManager.isDeviceLocked()) {
+            Slog.i(TAG, "Not showing the legacy power menu on the lock screen");
+            mShowing = false;
+            return;
+        }
+        ensureLegacyCreated();
+        mLegacyGlobalActions.showDialog(mKeyguardShowing, mDeviceProvisioned);
+    }
+
     public void showDialog(boolean keyguardShowing, boolean deviceProvisioned) {
         if (DEBUG) Slog.d(TAG, "showDialog " + keyguardShowing + " " + deviceProvisioned);
         if (mGlobalActionsProvider != null && mGlobalActionsProvider.isGlobalActionsDisabled()) {
@@ -69,8 +88,7 @@ class GlobalActions implements GlobalActionsProvider.GlobalActionsListener {
             mGlobalActionsProvider.showGlobalActions();
         } else {
             // SysUI isn't alive, show legacy menu.
-            ensureLegacyCreated();
-            mLegacyGlobalActions.showDialog(mKeyguardShowing, mDeviceProvisioned);
+            showLegacyDialog();
         }
     }
 
@@ -95,8 +113,7 @@ class GlobalActions implements GlobalActionsProvider.GlobalActionsListener {
             // Global actions provider died but we need to be showing global actions still, show the
             // legacy global actions provider and remove timeout callbacks to avoid legacy re-show.
             mHandler.removeCallbacks(mShowTimeout);
-            ensureLegacyCreated();
-            mLegacyGlobalActions.showDialog(mKeyguardShowing, mDeviceProvisioned);
+            showLegacyDialog();
         }
     }
 
@@ -105,8 +122,7 @@ class GlobalActions implements GlobalActionsProvider.GlobalActionsListener {
         public void run() {
             if (DEBUG) Slog.d(TAG, "Global actions timeout");
             // We haven't heard from sysui, show the legacy dialog.
-            ensureLegacyCreated();
-            mLegacyGlobalActions.showDialog(mKeyguardShowing, mDeviceProvisioned);
+            showLegacyDialog();
         }
     };
 }
